@@ -273,4 +273,43 @@ export function fireLoop(seconds: number, seed: number): Buf {
   return normalize(b);
 }
 
-export const FOLEY = { footstep, crawlRustle, brush, shovel, leaves, trapSpring, bodyFall, armorClatter, armorJingle, suppressedShot } as const;
+/**
+ * Arcabuz: o chiado da pólvora da caçoleta (~70 ms) e logo o estrondo grave e sujo da pólvora negra,
+ * com uma cauda longa rolando pela mata. Bem diferente do estalo seco do fuzil.
+ */
+export function arquebusShot(seed: number): Buf {
+  const rng = new Rng(seed);
+  const b = buf(1.8);
+  const pan = Math.floor(0.07 * SR);
+  for (let i = 0; i < pan; i++) {
+    const t = i / SR;
+    b[i] = (rng.next() * 2 - 1) * 0.25 * Math.min(1, t / 0.01);
+  }
+  highpass(b, 2500);
+  const tone = rng.range(48, 62);
+  let lp = 0;
+  for (let i = pan; i < b.length; i++) {
+    const t = (i - pan) / SR;
+    const n = rng.next() * 2 - 1;
+    lp += 0.08 * (n - lp);
+    const boom = Math.sin(TAU * tone * t * (1 - t * 0.4)) * Math.exp(-t * 6);
+    const blast = n * Math.exp(-t * 22);
+    const roll = lp * 2.2 * Math.exp(-t * 2.2) * (0.6 + 0.4 * Math.sin(t * 17));
+    b[i] += boom * 1.1 + blast * 0.9 + roll;
+  }
+  return normalize(lowpass(b, 3200));
+}
+
+/** Vareta socando a bala no cano do arcabuz: toque curto de madeira e metal. */
+export function ramrodTap(seed: number): Buf {
+  const rng = new Rng(seed);
+  const b = buf(0.12);
+  const f = rng.range(1400, 1900);
+  for (let i = 0; i < b.length; i++) {
+    const t = i / SR;
+    b[i] = Math.sin(TAU * f * t) * Math.exp(-t * 70) * 0.6 + Math.sin(TAU * 320 * t) * Math.exp(-t * 90) + (rng.next() * 2 - 1) * Math.exp(-t * 400) * 0.4;
+  }
+  return normalize(b);
+}
+
+export const FOLEY = { footstep, crawlRustle, brush, shovel, leaves, trapSpring, bodyFall, armorClatter, armorJingle, suppressedShot, arquebusShot, ramrodTap } as const;

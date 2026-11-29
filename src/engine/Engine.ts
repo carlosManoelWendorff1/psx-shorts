@@ -52,7 +52,7 @@ export class Engine {
 
     const heightAt = (x: number, z: number) => this.world.heightAt(x, z);
     this.env = new Env(this.scene, mats, episode.world, this.tl, episode.entities, this.world.fx, heightAt);
-    const ctx: BuildCtx = { scene: this.scene, mats, tl: this.tl, heightAt, terrain: this.world.terrain, env: this.env };
+    const ctx: BuildCtx = { scene: this.scene, mats, tl: this.tl, heightAt, terrain: this.world.terrain, env: this.env, entities: episode.entities };
     for (const def of episode.entities) {
       if (this.entities.has(def.id)) throw new Error(`id de entidade repetido: ${def.id}`);
       this.entities.set(def.id, createEntity(def, ctx));
@@ -78,6 +78,7 @@ export class Engine {
   private poseEntities(t: number): Frame {
     const f = this.frameAt(t);
     for (const e of this.entities.values()) e.update(f);
+    for (const e of this.entities.values()) e.lateUpdate?.(f);
     return f;
   }
 
@@ -138,6 +139,7 @@ export class Engine {
     const nv = this.tl.env('nv', t, 0);
     this.cinemaNight(f.night, nv, this.tl.env('moon', t, 1));
     for (const e of this.entities.values()) e.update(f);
+    for (const e of this.entities.values()) e.lateUpdate?.(f);
     this.env.update(f, this.entities);
     this.updateCamera(f);
     this.world.syncHoles(t, this.camera.position);

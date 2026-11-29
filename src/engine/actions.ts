@@ -9,6 +9,35 @@ import type { Timeline } from './timeline';
  * então o som de cada tiro/flecha/explosão cai exatamente no quadro certo.
  */
 
+
+/**
+ * Ordens de COMBATE (tiro mirado), aceitas por esquadrões e exércitos atiradores.
+ * Com elas, cada disparo vira um evento com alvo (ver `engine/combat.ts`): a arma mira, a bala sai do cano
+ * e o alvo cai com 1 tiro (às vezes 2–3). Sem elas, `firing`/`rate`/`spread` continuam como rajada antiga.
+ */
+const CombatFields = {
+  /** Abate soldados deste exército um a um (o mais perto primeiro). Implica `firing`. */
+  engage: z.string().optional(),
+  /** Total de disparos do grupo neste beat (padrão: até acabar o beat ou as `kills`). */
+  shots: z.number().int().nonnegative().optional(),
+  /** Segundos entre disparos de cada atirador (padrão: fuzil 1,1 s; arcabuz 60 s — e nunca antes de recarregar). */
+  cadence: z.number().positive().optional(),
+  /** Com `engage`: quantos derrubar neste beat (padrão: sem limite). Com alvo `x.uN`: sempre 1. */
+  kills: z.number().int().nonnegative().optional(),
+  /** Quem atira (índices dos membros/soldados). Padrão: todos (exército: até 12; senão a 1ª fileira). */
+  shooters: z.array(z.number().int().nonnegative()).optional(),
+  /** Segundos desde o início do beat até o primeiro disparo (tempo de mirar). Padrão 0,6. */
+  delay: z.number().nonnegative().optional(),
+};
+
+/** O beat usa tiro mirado (agenda de combate) em vez da rajada antiga? */
+export function isCombatOrder(a: { engage?: string; shots?: number; target?: unknown; firing?: boolean }): boolean {
+  if (a.engage) return true;
+  if (!a.firing) return false;
+  if (a.shots !== undefined) return true;
+  return typeof a.target === 'string' && /^[^.]+\.u\d+(\.(head|eyes|weapon))?$/.test(a.target);
+}
+
 export const ArmyAction = z.object({
   /** m/s. Positivo avança (+z), negativo recua. */
   speed: z.number().default(0),
@@ -27,6 +56,10 @@ export const ArmyAction = z.object({
   pose: z.string().optional(),
   /** Segundos de desencontro entre soldados ao começar a pose (ex.: recargas não sincronizadas). Padrão 1.2. */
   stagger: z.number().optional(),
+  /** Atirar (portugueses com arcabuz): `{ firing: true, target: 'selva.m1' }` — clarão, fumaça e a recarga lenta. */
+  firing: z.boolean().default(false),
+  target: Target.optional(),
+  ...CombatFields,
   /** Chuva de flechas (arqueiros). */
   volley: z
     .object({
@@ -68,6 +101,7 @@ export const SquadAction = z.object({
   /** Para onde olham (graus; 0 = +z, 90 = +x). Sem isso: direção do movimento, ou a anterior. */
   face: z.number().optional(),
   faces: z.array(z.number()).optional(),
+  ...CombatFields,
 });
 
 export const CircleAction = z.object({
@@ -158,8 +192,10 @@ export function shotTimes(tl: Timeline, id: string, schema: typeof SquadAction |
   const out: Event[] = [];
   for (const b of tl.beats) {
     if (!b.actions[id]) continue;
-    const a = schema.parse(b.actions[id]) as { firing: boolean; rate?: number };
+    const a = schema.parse(b.actions[id]) as { firing: boolean; rate?: number; engage?: string; shots?: number; target?: unknown };
     if (!a.firing) continue;
+    // Tiro mirado: os disparos saem da agenda de combate (engine/combat.ts), não daqui.
+    if (isCombatOrder(a)) continue;
     const rate = a.rate ?? 3;
     let t = b.start + 0.05;
     let i = 0;
@@ -209,7 +245,7 @@ export function squadPlan(tl: Timeline, id: string, members: number, defaultHidd
   const out: SquadBeatPlan[] = [];
   for (const b of tl.beats) {
     const a = SquadAction.parse(b.actions[id] ?? {});
-    poses = poses.map((p, i) => a.poses?.[i] ?? a.pose ?? (a.firing ? aimFrom(p) : p));
+    poses = poses.map((p, i) => a.poses?.[i] ?? a.pose ?? (a.firing || a.engage ? aimFrom(p) : p));
     const move: [number, number] = [a.move?.[0] ?? 0, a.move?.[1] ?? 0];
     const moving = move[0] * move[0] + move[1] * move[1] > 0.01 || typeof a.advance !== 'number';
     out.push({ beat: b.index, move, poses, moving, hidden: a.hidden ?? defaultHidden });
@@ -247,4 +283,33 @@ export function deathTimes(tl: Timeline, id: string, capacity: number): number[]
     for (let j = 0; j < n; j++) deaths.push(b.start + b.duration * (0.45 + (0.4 * (j + 0.5)) / n));
   }
   return deaths.sort((a, b) => a - b).slice(0, capacity);
+}
+
+/**
+ * Deslocamento acumulado (em z) de um exército, a cada `ARMY_STEP` s: integra as velocidades do roteiro.
+ * Mesma conta que o `Army` usa para posicionar a formação.
+ */
+export function armyOffsets(tl: Timeline, id: string): Float32Array {
+  const steps = Math.ceil(tl.duration / ARMY_STEP) + 2;
+  const out = new Float32Array(steps);
+  let z = 0;
+  let cached = -1;
+  let speed = 0;
+  for (let i = 0; i < steps; i++) {
+    out[i] = z;
+    const { beat } = tl.at(i * ARMY_STEP);
+    if (beat.index !== cached) {
+      cached = beat.index;
+      speed = ArmyAction.parse(beat.actions[id] ?? {}).speed;
+    }
+    z += speed * ARMY_STEP;
+  }
+  return out;
+}
+
+/** Interpola a tabela de `armyOffsets` no instante t. */
+export function offsetAt(table: Float32Array, t: number): number {
+  const f = Math.max(0, t / ARMY_STEP);
+  const i = Math.min(table.length - 2, Math.floor(f));
+  return table[i] + (table[i + 1] - table[i]) * (f - i);
 }

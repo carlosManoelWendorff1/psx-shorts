@@ -277,9 +277,10 @@ export default defineEpisode({
       sfx: [{ sound: 'impact', at: 0.4 }],
       actions: {
         pt: { hidden: true },
-        patrulha: { speed: -0.6, killsPerSec: 1.5 },
+        patrulha: { speed: -0.6 },
         armadilhas: { sprung: [0, 1] },
-        selva: { pose: 'proneAim', face: 90, firing: true, silent: true, target: 'patrulha.front', rate: 2, spread: 3 },
+        // Tiro mirado: cada disparo tem alvo; 1 tiro → 1 queda (às vezes 2–3). Mortes saem da agenda de combate.
+        selva: { pose: 'proneAim', face: 90, firing: true, silent: true, engage: 'patrulha', kills: 8, cadence: 1.6, delay: 0.9 },
       },
       camera: {
         from: detail('armadilhas', 7, { yaw: 100, tilt: 35 }),
@@ -315,7 +316,7 @@ export default defineEpisode({
       mood: 'whisper',
       env: { night: 1, nv: 1, music: 0.8 },
       stats: { ptn: 191 },
-      actions: { pt: { hidden: true }, patrulha: { hidden: true }, guardas: { kill: 1 }, selva: { pose: 'proneAim', face: 45, firing: true, silent: true, target: 'guardas.u0.head', rate: 0.4, spread: 0.3 } },
+      actions: { pt: { hidden: true }, patrulha: { hidden: true }, selva: { pose: 'proneAim', face: 45, firing: true, silent: true, target: 'guardas.u0.head', shooters: [2], delay: 2.2 } },
       camera: { from: pov('selva.m2', 'guardas.u0.head', { kind: 'scope' }), to: pov('selva.m2', 'guardas.u0', { kind: 'scope' }), shake: 0.02 },
     },
     // ── POV DE UM PORTUGUÊS ──────────────────────────────────
@@ -327,8 +328,8 @@ export default defineEpisode({
       stats: { ptn: 190 },
       sfx: [{ sound: 'riser', at: 3.5, gain: 0.6 }],
       actions: {
-        pt: { hidden: true }, patrulha: { hidden: true }, guardas: { torches: true, kill: 1 },
-        selva: { pose: 'proneAim', face: 10, firing: true, silent: true, target: 'guardas.u1.head', rate: 0.4, spread: 0.3 },
+        pt: { hidden: true }, patrulha: { hidden: true }, guardas: { torches: true },
+        selva: { pose: 'proneAim', face: 10, firing: true, silent: true, target: 'guardas.u1.head', shooters: [2], delay: 2.4 },
       },
       camera: { from: pov('sentinela.hero', 'guardas.u1', { fit: 6 }), to: pov('sentinela.hero', 'guardas.u1', { fit: 3.2 }), shake: 0.12 },
     },
@@ -340,7 +341,7 @@ export default defineEpisode({
       mood: 'tense',
       env: { night: 1, nv: 1, music: 0.7 },
       stats: { ptn: 188 },
-      actions: { pt: { hidden: true }, patrulha: { hidden: true }, guardas: { torches: true, kill: 1 }, selva: { pose: 'proneAim', move: [16, 1], firing: true, silent: true, target: 'guardas.u2', rate: 0.5, spread: 0.5 } },
+      actions: { pt: { hidden: true }, patrulha: { hidden: true }, guardas: { torches: true }, selva: { pose: 'proneAim', face: 345, firing: true, silent: true, target: 'guardas.u2', shooters: [1], delay: 1.4 } },
       // De dentro do acampamento: o guarda vigiando a mata escura (o perigo vem de lá).
       camera: { from: medium('guardas.u2', { side: 150, tilt: 10 }), to: full('guardas.u2', { side: 120, tilt: 15 }) },
     },
@@ -351,7 +352,7 @@ export default defineEpisode({
       mood: 'tense',
       env: { night: 1, nv: 1, music: 0.75 },
       stats: { ptn: 186 },
-      actions: { pt: { hidden: true }, patrulha: { hidden: true }, guardas: { torches: true, kill: 1 }, selva: { pose: 'proneAim', face: 340, firing: true, silent: true, target: 'guardas.u3', rate: 0.5, spread: 0.5 } },
+      actions: { pt: { hidden: true }, patrulha: { hidden: true }, guardas: { torches: true }, selva: { pose: 'proneAim', face: 340, move: [16, 1], firing: true, silent: true, target: 'guardas.u3', shooters: [2], delay: 3 } },
       camera: { from: full('guardas.u3', { side: -150, tilt: 12 }), to: wide('acampamento', { dist: 16, yaw: 160, height: 6, fov: 45 }) },
     },
     // ── REAÇÃO PORTUGUESA ────────────────────────────────────
