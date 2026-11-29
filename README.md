@@ -173,6 +173,18 @@ actions: {
   Esquadrões e exércitos pequenos (até 16) entram sozinhos. Outras entidades podem chamar, no `update`: `ctx.env.actor(id, x, z, vx, vz)`, `ctx.env.disturb(x, z, força, raio)`, `ctx.env.splash(x, z, t0, tamanho)`.
 - Teste visual: `npm run render -- teste-terreno`.
 
+## Ilha, forte, galeão e botes (Arquivo #002)
+
+- **Ilha:** `world.island: { radius, height, beach, cove: { angle, width, depth }, plateaus: [{ x, z, radius }], palms, rocks }`.
+  Mar com ondas, água rasa clara, espuma indo e voltando na beira, areia molhada, palmeiras inclinadas e pedras nos cabos.
+  `heightAt` segue a forma da ilha; `env.isWater` vale para o mar (respingos, balas caindo na água). Forma pura em `env/islandShape.ts`.
+- **Forte:** `{ kind: 'fort', pos, rotY, size }` — muralhas com ameias e brechas, portão (+z), guaritas, torre com escada. Âncoras `x.gate`, `x.tower`, `x.wall`, `x.center`, `x.cannon`.
+- **Galeão:** `{ kind: 'ship', model: 'galleon' }`. Ordens: `broadside: { target, side?, at?, guns?, interval?, spread? }`, `fire: 0..1`, `sink: 0..1`, `explode: s`, `lanterns`.
+  Âncoras `x.flag`, `x.deck`, `x.cannons`, `x.magazine`, `x.stern`, `x.sail`, `x.bow`. Agendas em `engine/navalActions.ts` (o áudio usa as mesmas, `audio/shipCues.ts`).
+- **Botes:** `{ kind: 'boat', model: 'rowboat' | 'inflatable', pos, seats }`, ordem `to: [x, z]` (herda a posição), `rowing`, `hidden`. Âncoras `x.bow`, `x.stern`, `x.seat0..N`, `x.motor`.
+- **Fogo/explosões reutilizáveis:** `engine/fx/FireFx.ts` (`flame`, `smokeColumn`, `embers`, `gunSmoke`, `shellImpact`, `blast`).
+- Ambiente sonoro `sea` (padrão com ilha): ondas, gaivotas, madeira rangendo perto de navios, grilos à noite. Teste: `npm run render -- teste-ilha`.
+
 ## Câmera (macros)
 
 Em vez de números à mão, use as macros de `src/engine/camera/macros.ts`:

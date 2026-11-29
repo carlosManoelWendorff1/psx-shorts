@@ -8,6 +8,8 @@ import { lerp } from './timeline';
 import { HoleMeshes } from './env/HoleMeshes';
 import { createGroundFx, patchFoliage, patchGround, type GroundFx } from './env/shaders';
 import { Terrain } from './env/terrain';
+import { IslandShape } from './env/islandShape';
+import { Ocean, shapeGround } from './env/Ocean';
 
 /** Chão, colinas, árvores, céu, névoa e luz do sol/lua. Buracos no chão: `terrain` (ver env/terrain.ts). */
 export class World {
@@ -22,8 +24,12 @@ export class World {
   private readonly skyNight: THREE.Color;
   private readonly fog: THREE.Fog;
   private water?: THREE.Texture;
+  /** Ilha (`world.island`): forma da costa e altura do chão. */
+  readonly island?: IslandShape;
+  private readonly ocean?: Ocean;
 
   constructor(private readonly def: Episode['world'], mats: PsxMaterials, private readonly scene: THREE.Scene) {
+    if (def.island) this.island = new IslandShape(def.island, def.seed);
     this.skyDay = new THREE.Color(def.skyDay);
     this.skyNight = new THREE.Color(def.skyNight);
     scene.background = this.skyDay.clone();
@@ -39,7 +45,14 @@ export class World {
     patchGround(groundMat, this.fx);
     // Quadrados de ~2,5 m: com câmera baixa (closes em covas e crateras) a textura afim não vira listras.
     const segs = Math.min(192, Math.max(64, Math.round(def.size / 2.5)));
-    const ground = new THREE.Mesh(new THREE.PlaneGeometry(def.size, def.size, segs, segs).rotateX(-Math.PI / 2), groundMat);
+    const groundGeo = new THREE.PlaneGeometry(def.size, def.size, segs, segs).rotateX(-Math.PI / 2);
+    const ground = new THREE.Mesh(groundGeo, groundMat);
+    if (this.island) {
+      // Ilha: o chão sobe da água para a praia e o interior; cores por faixa (areia molhada, seca, mato).
+      shapeGround(groundGeo, this.island, (x, z) => this.groundAt(x, z));
+      groundMat.vertexColors = true;
+      ground.userData.noOcclude = true; // chão não é obstáculo de câmera (como o chão plano)
+    }
     scene.add(ground);
     this.holes = new HoleMeshes(scene, mats, this.terrain, this.fx);
 
@@ -61,13 +74,24 @@ export class World {
       scene.add(river);
     }
 
+    if (def.island && this.island) {
+      const isl = this.island, clear = def.trees?.clear ?? [];
+      const avoid = (x: number, z: number) =>
+        clear.some(([a, b, c, d]) => x > a && x < b && z > c && z < d) ||
+        isl.spec.plateaus.some((p) => Math.hypot(x - p.x, z - p.z) < p.radius + 2);
+      this.ocean = new Ocean(isl, { size: def.size, seed: def.seed, sea: def.island.sea, shallow: def.island.shallow, palms: def.island.palms, rocks: def.island.rocks, avoid }, mats, scene, this.fx);
+    }
+
     if (def.trees) {
       const t = def.trees;
       const rng = new Rng(def.seed * 77);
       const [x0, x1, z0, z1] = t.area;
       const blocked = (x: number, z: number) =>
         t.clear.some(([a, b, c, d]) => x > a && x < b && z > c && z < d) ||
-        (def.river !== undefined && Math.abs(z - def.river.z) < def.river.width / 2 + 2);
+        (def.river !== undefined && Math.abs(z - def.river.z) < def.river.width / 2 + 2) ||
+        // Ilha: mata só depois da praia, e nunca nos platôs (forte).
+        (this.island !== undefined &&
+          (this.island.inland(x, z) < this.island.spec.beach + 4 || this.island.spec.plateaus.some((p) => Math.hypot(x - p.x, z - p.z) < p.radius + 3)));
       const spot = (): [number, number] => {
         for (let k = 0; k < 30; k++) {
           const x = rng.range(x0, x1), z = rng.range(z0, z1);
@@ -125,7 +149,7 @@ export class World {
 
   /** Chão original (colinas), sem buracos. */
   groundAt(x: number, z: number): number {
-    let y = 0;
+    let y = this.island ? this.island.ground(x, z) : 0;
     for (const h of this.def.hills) {
       const dx = x - h.pos[0], dz = z - h.pos[2];
       const d2 = (dx * dx + dz * dz) / (h.radius * h.radius);
@@ -137,6 +161,7 @@ export class World {
   update(night: number, fog: number, t = 0): void {
     this.terrain.t = t;
     if (this.water) this.water.offset.set(t * 0.05, Math.sin(t * 0.3) * 0.02);
+    this.ocean?.update(t);
     const bg = this.scene.background as THREE.Color;
     bg.copy(this.skyDay).lerp(this.skyNight, night);
     this.fog.color.copy(bg);

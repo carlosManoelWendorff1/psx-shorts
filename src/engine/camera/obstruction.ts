@@ -205,6 +205,8 @@ export class Occluders {
 
 /** Só malhas "sólidas": sem efeitos (material básico: chamas, clarões, olhos, cinza) e sem planos achatados (chão, rio, mapa). */
 function blocks(m: THREE.Mesh): boolean {
+  // Chão da ilha, mar, espuma: superfícies enormes que não tapam a lente (como o chão plano).
+  if (m.userData.noOcclude) return false;
   const mat = m.material as THREE.Material & { isMeshBasicMaterial?: boolean };
   if (Array.isArray(mat) || mat.isMeshBasicMaterial || (mat.transparent && mat.opacity < 0.6)) return false;
   const g = m.geometry;
