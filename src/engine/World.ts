@@ -1,0 +1,129 @@
+import * as THREE from 'three';
+import type { Episode } from '../episodes/schema';
+import { bushParts, fernParts, jungleTreeParts, lianaParts, palmParts, rockParts, treeParts, type Part } from './models';
+import type { PsxMaterials } from './psx/materials';
+import { tex } from './psx/textures';
+import { Rng } from './rng';
+import { lerp } from './timeline';
+
+/** Chão, colinas, árvores, céu, névoa e luz do sol/lua. */
+export class World {
+  private readonly hemi = new THREE.HemisphereLight('#c9d4dc', '#3a3a24', 1);
+  private readonly sun = new THREE.DirectionalLight('#fff0d0', 2);
+  private readonly skyDay: THREE.Color;
+  private readonly skyNight: THREE.Color;
+  private readonly fog: THREE.Fog;
+  private water?: THREE.Texture;
+
+  constructor(private readonly def: Episode['world'], mats: PsxMaterials, private readonly scene: THREE.Scene) {
+    this.skyDay = new THREE.Color(def.skyDay);
+    this.skyNight = new THREE.Color(def.skyNight);
+    scene.background = this.skyDay.clone();
+    this.fog = new THREE.Fog(this.skyDay.clone(), def.fogNear, def.fogFar);
+    scene.fog = this.fog;
+    this.sun.position.set(-40, 60, 30);
+    scene.add(this.hemi, this.sun);
+
+    // Chão bem subdividido: a textura afim do PS1 entorta menos em polígonos pequenos.
+    const groundTex = tex.ground(def.ground, def.seed);
+    groundTex.repeat.set(def.size / 4, def.size / 4);
+    const ground = new THREE.Mesh(new THREE.PlaneGeometry(def.size, def.size, 64, 64).rotateX(-Math.PI / 2), mats.lambert({ map: groundTex }));
+    scene.add(ground);
+
+    for (const h of def.hills) {
+      const t = tex.ground(def.ground, def.seed + 1);
+      t.repeat.set(h.radius / 2, h.radius / 4);
+      const m = new THREE.Mesh(new THREE.SphereGeometry(h.radius, 24, 8, 0, Math.PI * 2, 0, Math.PI / 2), mats.lambert({ map: t }));
+      m.scale.y = h.height / h.radius;
+      m.position.set(...h.pos);
+      scene.add(m);
+    }
+
+    if (def.river) {
+      const water = tex.water(def.river.color);
+      water.repeat.set(def.size / 6, def.river.width / 6);
+      this.water = water;
+      const river = new THREE.Mesh(new THREE.PlaneGeometry(def.size, def.river.width, 48, 4).rotateX(-Math.PI / 2), mats.lambert({ map: water }));
+      river.position.set(0, 0.06, def.river.z);
+      scene.add(river);
+    }
+
+    if (def.trees) {
+      const t = def.trees;
+      const rng = new Rng(def.seed * 77);
+      const [x0, x1, z0, z1] = t.area;
+      const blocked = (x: number, z: number) =>
+        t.clear.some(([a, b, c, d]) => x > a && x < b && z > c && z < d) ||
+        (def.river !== undefined && Math.abs(z - def.river.z) < def.river.width / 2 + 2);
+      const spot = (): [number, number] => {
+        for (let k = 0; k < 30; k++) {
+          const x = rng.range(x0, x1), z = rng.range(z0, z1);
+          if (!blocked(x, z)) return [x, z];
+        }
+        return [x0 - 999, z0 - 999];
+      };
+      const plant = (parts: Part[], count: number, scale: [number, number]) => {
+        const meshes = parts.map((p) => new THREE.InstancedMesh(p.geo, p.mat, count));
+        const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), v = new THREE.Vector3(), s = new THREE.Vector3();
+        for (let i = 0; i < count; i++) {
+          const [x, z] = spot();
+          const k = rng.range(scale[0], scale[1]);
+          q.setFromAxisAngle(new THREE.Vector3(0, 1, 0), rng.next() * 6.28);
+          m4.compose(v.set(x, this.heightAt(x, z), z), q, s.set(k, k * rng.range(0.85, 1.3), k));
+          for (const m of meshes) m.setMatrixAt(i, m4);
+        }
+        scene.add(...meshes);
+      };
+      if (t.style === 'jungle') {
+        // Camadas da floresta: dossel, sub-bosque, palmeiras, cipós, mato e samambaias.
+        plant(jungleTreeParts(mats), Math.round(t.count * 0.5), [0.9, 1.6]);
+        plant(jungleTreeParts(mats), Math.round(t.count * 0.5), [0.35, 0.65]);
+        plant(palmParts(mats), Math.round(t.count * 0.5), [0.7, 1.3]);
+        plant(lianaParts(mats), Math.round(t.count * 0.8), [0.8, 1.3]);
+        plant(bushParts(mats), Math.round(t.count * 2), [0.7, 1.8]);
+        plant(fernParts(mats), Math.round(t.count * 2.5), [0.8, 1.6]);
+      } else plant(treeParts(mats), t.count, [0.7, 1.5]);
+    }
+
+    if (def.rocks) {
+      const rng = new Rng(def.seed * 91);
+      const [x0, x1, z0, z1] = def.rocks.area;
+      const parts = rockParts(mats).map((p) => new THREE.InstancedMesh(p.geo, p.mat, def.rocks!.count));
+      const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), v = new THREE.Vector3(), s = new THREE.Vector3(), e = new THREE.Euler();
+      for (let i = 0; i < def.rocks.count; i++) {
+        const x = rng.range(x0, x1), z = rng.range(z0, z1);
+        // Algumas pedras viram pilares de ruína (altas e finas).
+        const pillar = rng.next() < 0.3;
+        const k = rng.range(0.5, 1.6);
+        q.setFromEuler(e.set(rng.range(-0.2, 0.2), rng.next() * 6.28, rng.range(-0.2, 0.2)));
+        m4.compose(v.set(x, this.heightAt(x, z) - 0.2, z), q, pillar ? s.set(0.7, rng.range(2.5, 4.5), 0.7) : s.set(k * 1.3, k * 0.8, k));
+        for (const p of parts) p.setMatrixAt(i, m4);
+      }
+      scene.add(...parts);
+    }
+  }
+
+  heightAt(x: number, z: number): number {
+    let y = 0;
+    for (const h of this.def.hills) {
+      const dx = x - h.pos[0], dz = z - h.pos[2];
+      const d2 = (dx * dx + dz * dz) / (h.radius * h.radius);
+      if (d2 < 1) y = Math.max(y, h.pos[1] + h.height * Math.sqrt(1 - d2));
+    }
+    return y;
+  }
+
+  update(night: number, fog: number, t = 0): void {
+    if (this.water) this.water.offset.set(t * 0.05, Math.sin(t * 0.3) * 0.02);
+    const bg = this.scene.background as THREE.Color;
+    bg.copy(this.skyDay).lerp(this.skyNight, night);
+    this.fog.color.copy(bg);
+    // fog > 0 fecha a névoa; fog < 0 abre (útil em tomadas aéreas / de mapa).
+    const k = fog >= 0 ? 1 - fog * 0.6 : 1 - fog;
+    this.fog.near = this.def.fogNear * lerp(1, 0.4, night) * k;
+    this.fog.far = this.def.fogFar * lerp(1, 0.55, night) * k;
+    this.sun.intensity = lerp(2.2, 0.35, night) * this.def.light;
+    this.sun.color.set('#fff0d0').lerp(new THREE.Color('#5a6fa8'), night);
+    this.hemi.intensity = lerp(1.1, 0.12, night) * this.def.light;
+  }
+}

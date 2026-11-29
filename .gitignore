@@ -1,0 +1,20 @@
+# dependências e builds
+node_modules
+dist
+
+# saídas e mídia gerada (pesadas; recriáveis com npm run make / npm run brand)
+out
+*.mp4
+*.webm
+*.log
+public/generated
+
+# segredos
+.env
+
+# vozes de terceiros baixadas da internet: NUNCA versionar (sem autorização de uso)
+vozes/
+
+# TTS local: ambiente Python e arquivos temporários
+tools/tts-local/.venv
+tools/tts-local/jobs*.json

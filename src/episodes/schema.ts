@@ -1,0 +1,471 @@
+import { z } from 'zod';
+
+/**
+ * Formato de um episódio (roteiro). Tudo que muda de um vídeo para outro mora aqui:
+ * mundo, entidades, HUD, áudio e a sequência de "beats" (cenas). O motor só lê esses dados.
+ */
+
+export const Vec3 = z.tuple([z.number(), z.number(), z.number()]);
+export type Vec3 = z.infer<typeof Vec3>;
+export const Vec2 = z.tuple([z.number(), z.number()]);
+export type Vec2 = z.infer<typeof Vec2>;
+
+/** Um número fixo, ou [início, fim] interpolado ao longo do beat. */
+export const Range = z.union([z.number(), z.tuple([z.number(), z.number()])]);
+export type Range = z.infer<typeof Range>;
+
+/** Posição fixa [x,y,z] ou âncora de entidade: "army.front", "squad", "jeep". */
+export const Target = z.union([Vec3, z.string()]);
+export type Target = z.infer<typeof Target>;
+
+export const Ease = z.enum(['linear', 'in', 'out', 'inOut']);
+export type Ease = z.infer<typeof Ease>;
+
+export const CamKey = z
+  .object({
+    /**
+     * Posição da câmera: fixa [x,y,z], ou uma âncora (POV: "selva.m0.eyes" = olhos do soldado).
+     * Ou use `orbit` para ficar em volta do alvo (bom para close-ups).
+     */
+    pos: Target.optional(),
+    look: Target,
+    /** Câmera a `dist` metros do alvo, no ângulo `yaw` (graus; 0 = do lado +z) e `height` acima. */
+    orbit: z.object({ dist: z.number(), yaw: z.number().default(0), height: z.number().default(0.3) }).optional(),
+    fov: z.number().default(50),
+  })
+  .refine((k) => k.pos || k.orbit, { message: 'câmera precisa de `pos` ou `orbit`' });
+export type CamKey = z.infer<typeof CamKey>;
+
+export const SoundName = z.enum(['portal', 'explosion', 'horn', 'whoosh', 'impact', 'radio', 'riser', 'boom']);
+export type SoundName = z.infer<typeof SoundName>;
+
+export const Mood = z.enum(['calm', 'tense', 'urgent', 'whisper', 'epic']);
+export type Mood = z.infer<typeof Mood>;
+
+/** Uma voz: serviço + id da voz + ajustes. */
+export const VoiceSpec = z.object({
+  provider: z.enum(['edge', 'elevenlabs', 'local']).optional(),
+  /** Edge: nome da voz. ElevenLabs: voice id. Local: um nome livre (a voz vem de `ref`). */
+  voice: z.string(),
+  /** Local (Chatterbox): áudio de referência (~10 s, .wav) que a voz imita. Caminho relativo ao projeto. */
+  ref: z.string().optional(),
+  /** Local: quanta emoção (0.25 = contida, 0.5 = normal, 1 = exagerada). Se ausente, vem do `mood`. */
+  exaggeration: z.number().optional(),
+  /** Pós-processamento da voz: `pitch` em semitons (-2 = mais grave), `warmth` = reforço de graves em dB. */
+  fx: z.object({ pitch: z.number().default(0), warmth: z.number().default(0) }).optional(),
+  rate: z.string().optional(),
+  pitch: z.string().optional(),
+});
+export type VoiceSpec = z.infer<typeof VoiceSpec>;
+
+export const Beat = z.object({
+  /** Duração em segundos (mínima: se a narração for mais longa, o beat estica sozinho). */
+  duration: z.number().positive(),
+  /** Título grande do beat (ex.: "DIA 1"). */
+  label: z.string().optional(),
+  /** Legenda na tela. */
+  caption: z.string().default(''),
+  /** Texto falado pela narração. Se ausente, usa a legenda. "" = sem narração neste beat. */
+  narration: z.string().optional(),
+  /** Faixa fixa "OBJETIVO: ..." no topo. Herda do beat anterior; "" esconde. */
+  objective: z.string().optional(),
+  /** Card de estratégia (ex.: { title: "ESTRATÉGIA 1", text: "Perímetro em semicírculo" }). */
+  card: z.object({ title: z.string(), text: z.string() }).optional(),
+  /** Máscara de visão em primeira pessoa: binóculo, luneta/mira ou nenhuma. */
+  overlay: z.enum(['binoculars', 'scope']).optional(),
+  /** Mostra o painel de status (munição, inimigos...). Padrão: só em beats com `label`. */
+  checkpoint: z.boolean().optional(),
+  camera: z.object({
+    from: CamKey,
+    to: CamKey.optional(),
+    ease: Ease.default('inOut'),
+    /** Tremor de câmera na mão. 0 = parada. */
+    shake: z.number().default(0.08),
+  }),
+  /** Ambiente. Valores ausentes herdam do beat anterior. */
+  env: z
+    .object({
+      night: Range.optional(),
+      fog: Range.optional(),
+      /** Intensidade da trilha 0..1. */
+      music: Range.optional(),
+      /** Cinza caindo do céu, 0..1. */
+      ash: Range.optional(),
+      /** Dessaturação da imagem, 0..1 (1 = preto e branco). */
+      desat: Range.optional(),
+      /** Visão noturna verde, 0..1. */
+      nv: Range.optional(),
+    })
+    .default({}),
+  /** Números livres do roteiro (munição, combustível...). Herdam do beat anterior. */
+  stats: z.record(z.string(), Range).default({}),
+  /** Ordens para cada entidade, por id. Cada tipo de entidade valida as suas. */
+  actions: z.record(z.string(), z.record(z.string(), z.unknown())).default({}),
+  /** Sons pontuais: { at: segundos dentro do beat, sound }. */
+  sfx: z.array(z.object({ at: z.number().default(0), sound: SoundName, gain: z.number().default(1) })).default([]),
+  /** Voz diferente neste beat (ex.: fala de um personagem). */
+  voice: z.object({ name: z.string().optional(), rate: z.string().optional(), pitch: z.string().optional() }).optional(),
+  /** Quem fala neste beat: uma chave de `audio.cast` (ex.: "baiano"). Sem isso, fala o narrador. */
+  speaker: z.string().optional(),
+  /** Clima da fala: muda velocidade, tom e volume. */
+  mood: Mood.optional(),
+  /** Preenchido pelo gerador de voz: duração da fala deste beat. */
+  voiceDuration: z.number().optional(),
+});
+export type Beat = z.infer<typeof Beat>;
+
+export const Psx = z
+  .object({
+    /** Resolução vertical interna (o PS1 rodava em 240–480). */
+    height: z.number().int().default(560),
+    /** Força do "tremor" dos vértices: 1 = encaixa em cada pixel; menor = mais tremido. */
+    jitter: z.number().default(0.85),
+    /** Bits por canal de cor (PS1 = 5). */
+    colorBits: z.number().int().min(2).max(8).default(6),
+    dither: z.number().default(0.6),
+    grain: z.number().default(0.03),
+    chroma: z.number().default(0.3),
+    vignette: z.number().default(0.4),
+  })
+  .default({});
+
+export const World = z
+  .object({
+    ground: z.enum(['grass', 'dirt', 'snow', 'sand', 'ash']).default('grass'),
+    size: z.number().default(320),
+    skyDay: z.string().default('#8ea3ad'),
+    skyNight: z.string().default('#04060b'),
+    fogNear: z.number().default(20),
+    fogFar: z.number().default(130),
+    hills: z.array(z.object({ pos: Vec3, radius: z.number(), height: z.number() })).default([]),
+    trees: z
+      .object({
+        count: z.number().int(),
+        /** [xMin, xMax, zMin, zMax] */
+        area: z.tuple([z.number(), z.number(), z.number(), z.number()]),
+        /** pine = pinheiros; jungle = selva (copas largas, palmeiras e mato baixo). */
+        style: z.enum(['pine', 'jungle']).default('pine'),
+        /** Retângulos [xMin, xMax, zMin, zMax] sem árvores (clareiras). */
+        clear: z.array(z.tuple([z.number(), z.number(), z.number(), z.number()])).default([]),
+      })
+      .optional(),
+    /** Rio ao longo do eixo x, centrado em z. */
+    river: z.object({ z: z.number(), width: z.number(), color: z.string().default('#4a4a2c') }).optional(),
+    /** Pedras / ruínas espalhadas. */
+    rocks: z
+      .object({ count: z.number().int(), area: z.tuple([z.number(), z.number(), z.number(), z.number()]) })
+      .optional(),
+    seed: z.number().int().default(1),
+    /** Multiplicador da luz do sol/céu (ex.: 0.6 embaixo da copa da selva). */
+    light: z.number().default(1),
+  })
+  .default({});
+
+/**
+ * Aparência dos personagens (caricata). Cada soldado sorteia seus traços dentro destas faixas,
+ * de forma determinística (o mesmo episódio sempre gera as mesmas pessoas).
+ */
+export const Look = z
+  .object({
+    /** Faixa de altura (1 = normal). */
+    height: z.tuple([z.number(), z.number()]).default([0.94, 1.08]),
+    /** Faixa de porte/largura (1 = normal). */
+    build: z.tuple([z.number(), z.number()]).default([0.92, 1.12]),
+    /** Tamanho da cabeça (caricatura): 1 = realista, 1.4 = cabeçudo. */
+    head: z.number().default(1.35),
+    skin: z.array(z.string()).default(['#e3b68c', '#c9915f', '#a06a42', '#74482a', '#f0c9a4']),
+    hair: z.array(z.string()).default(['#1c140d', '#3b2616', '#5a3a1e', '#141414', '#7a5a34']),
+    /** Chances (0..1) de cada traço. */
+    beard: z.number().default(0),
+    mustache: z.number().default(0),
+    facePaint: z.number().default(0),
+    helmet: z.number().default(1),
+  })
+  .default({});
+export type Look = z.infer<typeof Look>;
+
+/** Traços fixos de uma pessoa específica (o que faltar é sorteado pelo `look`). */
+export const Person = z.object({
+  name: z.string().optional(),
+  height: z.number().optional(),
+  build: z.number().optional(),
+  skin: z.string().optional(),
+  hair: z.string().optional(),
+  beard: z.boolean().optional(),
+  mustache: z.boolean().optional(),
+  facePaint: z.boolean().optional(),
+  helmet: z.boolean().optional(),
+});
+export type Person = z.infer<typeof Person>;
+
+export const ArmyDef = z.object({
+  id: z.string(),
+  kind: z.literal('army'),
+  unit: z.enum(['infantry', 'cavalry', 'archers', 'conquistador']).default('infantry'),
+  cols: z.number().int().positive(),
+  rows: z.number().int().positive(),
+  /** Espaço entre soldados. Padrão: 1.4 (infantaria) / 2.4 (cavalaria). */
+  spacing: z.number().optional(),
+  /** Centro da primeira fileira. O exército olha para +z. */
+  front: Vec3,
+  tabard: z.string().default('#6e1212'),
+  trim: z.string().default('#b8932a'),
+  bannerEvery: z.number().int().default(0),
+  torchEvery: z.number().int().default(7),
+  /** Para onde os soldados olham (radianos, 0 = +z). Só visual: a marcha continua em z. */
+  yaw: z.number().default(0),
+  look: Look,
+  /** Soldados soltos em posições fixas [x, z] ou [x, z, olhandoPara°] em vez da formação (ex.: guardas). Caem na ordem da lista. */
+  spots: z.array(z.array(z.number()).min(2).max(3)).optional(),
+  /** Soldados só aparecem quando passam deste z (saindo de um portal). */
+  emergeAt: z.number().optional(),
+  gore: z.boolean().default(true),
+});
+export type ArmyDef = z.infer<typeof ArmyDef>;
+
+export const SquadDef = z.object({
+  id: z.string(),
+  kind: z.literal('squad'),
+  /** Origem do grupo. Os membros ficam no chão (y do membro = altura acima do terreno). */
+  pos: Vec3,
+  /** Posições relativas a `pos` (y = altura acima do chão). */
+  members: z.array(Vec3).min(1),
+  /** Rotação em Y (radianos). 0 = olha para +z; π = olha para -z. */
+  facing: z.number().default(Math.PI),
+  camo: z.string().default('#4b5320'),
+  /** Começa escondido; aparece em beats com `hidden: false`. */
+  defaultHidden: z.boolean().default(false),
+  look: Look,
+  /** Traços fixos por membro, na mesma ordem de `members` ("esse soldado sempre é assim"). */
+  people: z.array(Person).default([]),
+});
+export type SquadDef = z.infer<typeof SquadDef>;
+
+export const VehicleDef = z.object({
+  id: z.string(),
+  kind: z.literal('vehicle'),
+  model: z.enum(['jeep', 'apc']),
+  pos: Vec3,
+  rotY: z.number().default(0),
+  color: z.string().default('#4b5320'),
+  /** Bandeira do Brasil na lateral. */
+  flagBR: z.boolean().default(false),
+});
+export type VehicleDef = z.infer<typeof VehicleDef>;
+
+export const PortalDef = z.object({
+  id: z.string(),
+  kind: z.literal('portal'),
+  pos: Vec3,
+  radius: z.number().default(4.5),
+  rotY: z.number().default(0),
+  color: z.string().default('#9b5cff'),
+  /** Moldura de pedra (anel + monólitos). Sem ela, o portal é só luz. */
+  frame: z.boolean().default(true),
+});
+export type PortalDef = z.infer<typeof PortalDef>;
+
+export const ImpactsDef = z.object({
+  id: z.string(),
+  kind: z.literal('impacts'),
+  /** Explosões simultâneas no máximo. */
+  pool: z.number().int().default(8),
+});
+export type ImpactsDef = z.infer<typeof ImpactsDef>;
+
+const ShapeColor = z.enum(['ally', 'enemy', 'neutral']).default('ally');
+export const Shape = z.discriminatedUnion('type', [
+  z.object({ type: z.literal('arrow'), from: Vec2, to: Vec2, bend: z.number().default(0), color: ShapeColor }),
+  z.object({ type: z.literal('arc'), center: Vec2, radius: z.number(), from: z.number(), to: z.number(), color: ShapeColor }),
+  z.object({ type: z.literal('circle'), center: Vec2, radius: z.number(), color: ShapeColor }),
+  z.object({ type: z.literal('line'), points: z.array(Vec2).min(2), color: ShapeColor }),
+]);
+export type Shape = z.infer<typeof Shape>;
+
+export const TacticsDef = z.object({
+  id: z.string(),
+  kind: z.literal('tactics'),
+  /** Desenhos táticos no chão, por nome. Ângulos em graus (0 = -z, sentido horário visto de cima). */
+  shapes: z.record(z.string(), Shape),
+});
+export type TacticsDef = z.infer<typeof TacticsDef>;
+
+export const TownDef = z.object({
+  id: z.string(),
+  kind: z.literal('town'),
+  /** Centro da praça [x, z]. */
+  center: Vec2.default([0, 0]),
+  /** Tamanho da praça [largura em x, profundidade em z]. A igreja fica no lado -z. */
+  square: Vec2.default([36, 60]),
+  lamps: z.number().int().default(6),
+  seed: z.number().int().default(1),
+});
+export type TownDef = z.infer<typeof TownDef>;
+
+export const CircleDef = z.object({
+  id: z.string(),
+  kind: z.literal('circle'),
+  pos: Vec3,
+  radius: z.number().default(6),
+  color: z.string().default('#b48cff'),
+});
+export type CircleDef = z.infer<typeof CircleDef>;
+
+export const CrowdDef = z.object({
+  id: z.string(),
+  kind: z.literal('crowd'),
+  count: z.number().int().default(80),
+  /** [xMin, xMax, zMin, zMax] */
+  area: z.tuple([z.number(), z.number(), z.number(), z.number()]),
+  seed: z.number().int().default(1),
+});
+export type CrowdDef = z.infer<typeof CrowdDef>;
+
+export const ShipDef = z.object({
+  id: z.string(),
+  kind: z.literal('ship'),
+  pos: Vec3,
+  /** 0 = proa para +z. */
+  rotY: z.number().default(0),
+});
+export type ShipDef = z.infer<typeof ShipDef>;
+
+export const PalisadeDef = z.object({
+  id: z.string(),
+  kind: z.literal('palisade'),
+  center: Vec2,
+  radius: z.number().default(16),
+  /** Abertura (portão) em graus, centrada no ângulo `gateAt` (0 = +z). */
+  gate: z.number().default(30),
+  gateAt: z.number().default(0),
+});
+export type PalisadeDef = z.infer<typeof PalisadeDef>;
+
+export const FaunaDef = z.object({
+  id: z.string(),
+  kind: z.literal('fauna'),
+  species: z.array(
+    z.object({
+      type: z.enum(['arara', 'macaco', 'jacare', 'capivara', 'onca']),
+      count: z.number().int().default(6),
+      /** [xMin, xMax, zMin, zMax] */
+      area: z.tuple([z.number(), z.number(), z.number(), z.number()]),
+      /** Ajuste de altura (ex.: macacos mais alto na copa). */
+      y: z.number().optional(),
+    }),
+  ),
+});
+export type FaunaDef = z.infer<typeof FaunaDef>;
+
+export const TrapsDef = z.object({
+  id: z.string(),
+  kind: z.literal('traps'),
+  /** Posições [x, z] das armadilhas de estacas. */
+  spots: z.array(Vec2).min(1),
+});
+export type TrapsDef = z.infer<typeof TrapsDef>;
+
+export const CampfireDef = z.object({
+  id: z.string(),
+  kind: z.literal('campfire'),
+  pos: Vec3,
+});
+export type CampfireDef = z.infer<typeof CampfireDef>;
+
+export const CampDef = z.object({
+  id: z.string(),
+  kind: z.literal('camp'),
+  /** Barracas: [x, z, rotação em graus]. */
+  tents: z.array(z.tuple([z.number(), z.number(), z.number()])).default([]),
+  /** Fogueiras [x, z] (acendem sozinhas à noite). */
+  fires: z.array(Vec2).default([]),
+  /** Caixotes e barris [x, z]. */
+  crates: z.array(Vec2).default([]),
+});
+export type CampDef = z.infer<typeof CampDef>;
+
+export const EntityDef = z.discriminatedUnion('kind', [ArmyDef, SquadDef, VehicleDef, PortalDef, ImpactsDef, TacticsDef, TownDef, CircleDef, CrowdDef, ShipDef, PalisadeDef, FaunaDef, TrapsDef, CampfireDef, CampDef]);
+export type EntityDef = z.infer<typeof EntityDef>;
+
+export const Hud = z
+  .object({
+    /** Modelo do título. Variáveis: {label}, {stat}, {entidade.var}; soma: {a.alive+b.alive}. */
+    title: z.string().default('{label}'),
+    bars: z
+      .array(z.object({ stat: z.string(), label: z.string(), color: z.string().default('#e8e2d0') }))
+      .default([]),
+    counters: z.array(z.string()).default([]),
+    /** Sobreposição de fita VHS (PLAY ▶ + contador). */
+    vhs: z.boolean().default(true),
+  })
+  .default({});
+
+export const Audio = z
+  .object({
+    /** 'edge' = grátis (Microsoft Edge TTS). 'elevenlabs' = precisa de ELEVENLABS_API_KEY no .env. */
+    provider: z.enum(['edge', 'elevenlabs', 'local']).default('edge'),
+    /** Local: áudio de referência do narrador. */
+    ref: z.string().optional(),
+    /** Pós-processamento da voz do narrador (ver VoiceSpec.fx). */
+    fx: z.object({ pitch: z.number().default(0), warmth: z.number().default(0) }).optional(),
+    /** Local: emoção fixa do narrador (senão vem do mood). */
+    exaggeration: z.number().optional(),
+    /** Edge: ex. pt-BR-AntonioNeural, pt-BR-FranciscaNeural. ElevenLabs: voice id. */
+    voice: z.string().default('pt-BR-AntonioNeural'),
+    /** Velocidade da fala no Edge, ex. "+10%". */
+    rate: z.string().default('+8%'),
+    pitch: z.string().default('-6Hz'),
+    /** Folga depois da fala antes do próximo beat (s). */
+    pad: z.number().default(0.5),
+    /** Elenco: voz de cada personagem, por nome (usado com `beat.speaker`). Pode misturar Edge e ElevenLabs. */
+    cast: z.record(z.string(), VoiceSpec).default({}),
+    music: z.boolean().default(true),
+    volume: z.object({ voice: z.number().default(1), sfx: z.number().default(0.4), music: z.number().default(0.35) }).default({}),
+  })
+  .default({});
+
+export const Episode = z.object({
+  id: z.string(),
+  title: z.string(),
+  fps: z.number().int().default(30),
+  width: z.number().int().default(1080),
+  height: z.number().int().default(1920),
+  psx: Psx,
+  world: World,
+  entities: z.array(EntityDef),
+  hud: Hud,
+  audio: Audio,
+  beats: z.array(Beat).min(1),
+});
+export type Episode = z.infer<typeof Episode>;
+export type EpisodeInput = z.input<typeof Episode>;
+
+/** Ajuda de tipagem para escrever episódios com autocompletar. */
+export const defineEpisode = (e: EpisodeInput): EpisodeInput => e;
+
+/** Manifesto gerado por `npm run voice`. */
+export interface VoiceManifest {
+  voice: string;
+  beats: { index: number; file: string; duration: number }[];
+}
+
+/** Estica cada beat para caber a narração e anota a duração da fala. */
+export function applyVoice(ep: Episode, manifest: VoiceManifest | null): Episode {
+  if (!manifest) return ep;
+  const byIndex = new Map(manifest.beats.map((b) => [b.index, b]));
+  return {
+    ...ep,
+    beats: ep.beats.map((b, i) => {
+      const v = byIndex.get(i);
+      if (!v) return b;
+      return { ...b, voiceDuration: v.duration, duration: Math.max(b.duration, VOICE_DELAY + v.duration + ep.audio.pad) };
+    }),
+  };
+}
+
+/** A fala começa um pouquinho depois do corte de cena. */
+export const VOICE_DELAY = 0.25;
+
+export function narrationText(b: Beat): string {
+  return (b.narration ?? b.caption).trim();
+}
