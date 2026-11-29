@@ -74,14 +74,14 @@ export const CamKey = z
   .refine((k) => k.pos || k.orbit || k.frame || k.over, { message: 'câmera precisa de `pos`, `orbit`, `frame` ou `over`' });
 export type CamKey = z.infer<typeof CamKey>;
 
-export const SoundName = z.enum(['portal', 'explosion', 'horn', 'whoosh', 'impact', 'radio', 'riser', 'boom']);
+export const SoundName = z.enum(['portal', 'explosion', 'horn', 'whoosh', 'impact', 'radio', 'riser', 'boom', 'cannonBoom', 'bigExplosion']);
 export type SoundName = z.infer<typeof SoundName>;
 
 export const Mood = z.enum(['calm', 'tense', 'urgent', 'whisper', 'epic']);
 export type Mood = z.infer<typeof Mood>;
 
-/** Ambiente sonoro (camada contínua): selva, cidade à noite, campo aberto com vento, ou nada. */
-export const AmbienceBed = z.enum(['jungle', 'town', 'field', 'none']);
+/** Ambiente sonoro (camada contínua): selva, cidade à noite, campo aberto com vento, mar (praia/ilha), ou nada. */
+export const AmbienceBed = z.enum(['jungle', 'town', 'field', 'sea', 'none']);
 export type AmbienceBed = z.infer<typeof AmbienceBed>;
 
 /** Seção da trilha: calma, tensão, ação, épica, triste, ou silêncio. */
@@ -220,6 +220,33 @@ export const World = z
     /** Pedras / ruínas espalhadas. */
     rocks: z
       .object({ count: z.number().int(), area: z.tuple([z.number(), z.number(), z.number(), z.number()]) })
+      .optional(),
+    /**
+     * Ilha cercada de mar (ver env/islandShape.ts): praia de areia, faixa molhada, espuma na beira,
+     * água rasa mais clara, enseada, palmeiras e pedras. O terreno sobe para o interior.
+     */
+    island: z
+      .object({
+        /** Centro da ilha [x, z]. */
+        center: Vec2.default([0, 0]),
+        /** Raio médio da linha da praia (m). */
+        radius: z.number().default(70),
+        /** Altura máxima do interior (m). */
+        height: z.number().default(14),
+        /** Largura da faixa de areia (m). */
+        beach: z.number().default(14),
+        /** Enseada: direção (graus, 0 = +z, como `orbit.yaw`), abertura (graus) e quanto entra na ilha (m). */
+        cove: z.object({ angle: z.number().default(0), width: z.number().default(80), depth: z.number().default(28) }).optional(),
+        /** Platôs planos (ex.: onde fica o forte): centro, raio e altura (padrão: a do terreno no centro). */
+        plateaus: z.array(z.object({ x: z.number(), z: z.number(), radius: z.number(), height: z.number().optional() })).default([]),
+        /** Profundidade máxima do mar (m). */
+        seaDepth: z.number().default(8),
+        palms: z.number().int().default(110),
+        rocks: z.number().int().default(40),
+        /** Cores do mar fundo e da água rasa perto da praia. */
+        sea: z.string().default('#1d4f6e'),
+        shallow: z.string().default('#3fa3a0'),
+      })
       .optional(),
     seed: z.number().int().default(1),
     /** Multiplicador da luz do sol/céu (ex.: 0.6 embaixo da copa da selva). */
@@ -398,6 +425,13 @@ export const ShipDef = z.object({
   pos: Vec3,
   /** 0 = proa para +z. */
   rotY: z.number().default(0),
+  /**
+   * caravel = caravela portuguesa; galleon = galeão pirata (2 conveses, 20 canhões, castelo de popa com lanternas,
+   * 3 mastros e Jolly Roger). O galeão aceita `broadside`, `fire`, `sink` e `explode` (ver engine/navalActions.ts).
+   */
+  model: z.enum(['caravel', 'galleon']).default('caravel'),
+  /** Galeão: bandeira pirata (caveira e ossos) no mastro grande. */
+  flag: z.boolean().default(true),
 });
 export type ShipDef = z.infer<typeof ShipDef>;
 
@@ -455,7 +489,37 @@ export const CampDef = z.object({
 });
 export type CampDef = z.infer<typeof CampDef>;
 
-export const EntityDef = z.discriminatedUnion('kind', [ArmyDef, SquadDef, VehicleDef, PortalDef, ImpactsDef, TacticsDef, TownDef, CircleDef, CrowdDef, ShipDef, PalisadeDef, FaunaDef, TrapsDef, CampfireDef, CampDef]);
+/** Ruínas de forte espanhol: muralhas com ameias e brechas, portão, guaritas, torre de vigia com escada e entulho. */
+export const FortDef = z.object({
+  id: z.string(),
+  kind: z.literal('fort'),
+  /** Centro do pátio (y = acima do chão). O portão fica no lado +z local. */
+  pos: Vec3,
+  rotY: z.number().default(0),
+  /** Lado do quadrado das muralhas (m). */
+  size: z.number().default(24),
+  /** Altura das muralhas (m, sem as ameias). */
+  height: z.number().default(4.2),
+  seed: z.number().int().default(3),
+});
+export type FortDef = z.infer<typeof FortDef>;
+
+/** Bote: a remo (piratas, até 10 lugares) ou inflável preto tático com motor de popa. */
+export const BoatDef = z.object({
+  id: z.string(),
+  kind: z.literal('boat'),
+  model: z.enum(['rowboat', 'inflatable']).default('rowboat'),
+  /** Posição inicial (y ignorado: flutua na água ou fica na areia). */
+  pos: Vec3,
+  /** Proa inicial (0 = +z). Andando, o bote aponta para onde vai. */
+  rotY: z.number().default(0),
+  /** Lugares (bote a remo: remadores, 2 por banco). */
+  seats: z.number().int().min(1).max(10).default(10),
+  color: z.string().optional(),
+});
+export type BoatDef = z.infer<typeof BoatDef>;
+
+export const EntityDef = z.discriminatedUnion('kind', [ArmyDef, SquadDef, VehicleDef, PortalDef, ImpactsDef, TacticsDef, TownDef, CircleDef, CrowdDef, ShipDef, PalisadeDef, FaunaDef, TrapsDef, CampfireDef, CampDef, FortDef, BoatDef]);
 export type EntityDef = z.infer<typeof EntityDef>;
 
 export const Hud = z
@@ -531,7 +595,7 @@ export const Audio = z
     volume: z
       .object({ voice: z.number().default(1), sfx: z.number().default(0.4), music: z.number().default(0.35), ambience: z.number().default(0.35) })
       .default({}),
-    /** Bioma do ambiente sonoro. Sem isso: selva se `world.trees.style` = jungle, cidade se houver `town`, senão campo. */
+    /** Bioma do ambiente sonoro. Sem isso: mar se houver `world.island`, selva se `world.trees.style` = jungle, cidade se houver `town`, senão campo. */
     ambience: AmbienceBed.optional(),
     /** Chuva fina de fundo no episódio todo, 0..1 (cada beat pode mudar com `ambience.rain`). */
     rain: z.number().default(0),

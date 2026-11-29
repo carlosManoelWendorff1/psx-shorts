@@ -14,6 +14,7 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { ambience } from '../src/audio/ambience';
 import { buildCues, buildLoops, marchLevel, type CueSound } from '../src/audio/cues';
+import { shipCues, shipLoops } from '../src/audio/shipCues';
 import { mixInto, mixPan, stereo, type Stereo } from '../src/audio/dsp';
 import { fireLoop } from '../src/audio/foley';
 import { dbToGain, energyToLufs, integratedLoudness, KEnergy, normalizeLoudness } from '../src/audio/loudness';
@@ -63,9 +64,9 @@ const synth = (s: CueSound, seed: number): Buf => {
   }
   return b;
 };
-const cues = buildCues(ep, tl);
+const cues = [...buildCues(ep, tl), ...shipCues(ep, tl)];
 for (const c of cues) mixPan(sfx, synth(c.sound, c.seed), c.t, c.gain, c.pan ?? 0);
-const loops = buildLoops(ep, tl);
+const loops = [...buildLoops(ep, tl), ...shipLoops(ep, tl)];
 for (const l of loops) mixPan(sfx, fireLoop(l.to - l.from, l.seed + 1), l.from, l.gain, l.pan ?? 0);
 
 // Tropel de cascos/passos de massa: ruído grave pulsando, proporcional à marcha.

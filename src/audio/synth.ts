@@ -135,6 +135,57 @@ export function boom(seed: number): Buf {
   return lowpass(b, 1800);
 }
 
+/** Canhão de navio: estalo da pólvora, pancada grave e trovão rolando (eco na enseada). */
+export function cannonBoom(seed: number): Buf {
+  const rng = new Rng(seed + 4242);
+  const len = 2.8;
+  const b = buf(len);
+  const f0 = 42 + rng.range(-5, 5);
+  let lp = 0;
+  for (let i = 0; i < b.length; i++) {
+    const t = i / SR;
+    const n = rng.next() * 2 - 1;
+    lp += 0.04 * (n - lp);
+    const crack = n * Math.exp(-t * 30) * 0.9;
+    const thump = Math.sin(TAU * f0 * t * (1 - 0.25 * t)) * Math.exp(-t * 3.2) * 1.3;
+    // Eco: o trovão volta da encosta ~0,35 s depois.
+    const echo = t > 0.35 ? lp * 2.4 * Math.exp(-(t - 0.35) * 1.6) * Math.min(1, (t - 0.35) * 8) : 0;
+    b[i] = crack + thump + lp * 3 * Math.exp(-t * 2.2) + echo;
+  }
+  return lowpass(b, (i) => 300 + 3800 * Math.exp((-i / SR) * 6));
+}
+
+/** Explosão do paiol: estrondo enorme, sub grave longo, estalos de madeira e destroços caindo na água. */
+export function bigExplosion(seed: number): Buf {
+  const rng = new Rng(seed + 777);
+  const len = 7;
+  const b = buf(len);
+  let lp = 0, lp2 = 0;
+  for (let i = 0; i < b.length; i++) {
+    const t = i / SR;
+    const n = rng.next() * 2 - 1;
+    lp += 0.03 * (n - lp);
+    lp2 += 0.008 * (n - lp2);
+    const blast = n * (Math.exp(-t * 9) * 1.2 + 0.25 * Math.exp(-t * 0.9));
+    const sub = Math.sin(TAU * (34 - 8 * Math.min(1, t)) * t) * Math.exp(-t * 0.8) * 1.4;
+    const roar = (lp * 2.5 + lp2 * 6) * Math.exp(-t * 0.55);
+    b[i] = blast + sub + roar;
+  }
+  lowpass(b, (i) => 180 + 5200 * Math.exp((-i / SR) * 2.5));
+  // Estalos de madeira e respingos de destroços (1–5 s).
+  for (let k = 0; k < 40; k++) {
+    const at = Math.floor(rng.range(0.4, 5.5) * SR);
+    const splash = k % 3 === 0;
+    const L = Math.floor((splash ? 0.25 : 0.05) * SR);
+    for (let i = 0; i < L && at + i < b.length; i++) {
+      const t = i / SR;
+      const v = (rng.next() * 2 - 1) * Math.exp(-t * (splash ? 14 : 80)) * (splash ? 0.25 : 0.45);
+      b[at + i] += v;
+    }
+  }
+  return b;
+}
+
 // ---------- tratamento de voz ----------
 
 /** Reverberação de sala curta (Schroeder/Freeverb simplificado): dá ar e presença à voz. */
@@ -188,7 +239,7 @@ export function voiceChain(b: Buf): Buf {
   return reverb(b);
 }
 
-export const SOUNDS = { portal, explosion, horn, whoosh, impact, radio, riser, boom } as const;
+export const SOUNDS = { portal, explosion, horn, whoosh, impact, radio, riser, boom, cannonBoom, bigExplosion } as const;
 
 /** Sons de foley (cues automáticas), por nome. */
 export const FOLEY_SOUNDS = {

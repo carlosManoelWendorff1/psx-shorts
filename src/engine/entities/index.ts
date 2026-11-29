@@ -4,6 +4,9 @@ import { Circle } from './Circle';
 import { Crowd } from './Crowd';
 import { Town } from './Town';
 import { Ship } from './Ship';
+import { Galleon } from './Galleon';
+import { Boat } from './Boat';
+import { Fort } from './Fort';
 import { Palisade } from './Palisade';
 import { Fauna } from './Fauna';
 import { Camp, Campfire, Traps } from './Props';
@@ -36,7 +39,7 @@ export function createEntity(def: EntityDef, ctx: BuildCtx): Entity {
     case 'crowd':
       return new Crowd(def, ctx);
     case 'ship':
-      return new Ship(def, ctx);
+      return def.model === 'galleon' ? new Galleon(def, ctx) : new Ship(def, ctx);
     case 'palisade':
       return new Palisade(def, ctx);
     case 'fauna':
@@ -47,5 +50,9 @@ export function createEntity(def: EntityDef, ctx: BuildCtx): Entity {
       return new Campfire(def, ctx);
     case 'camp':
       return new Camp(def, ctx);
+    case 'fort':
+      return new Fort(def, ctx);
+    case 'boat':
+      return new Boat(def, ctx);
   }
 }

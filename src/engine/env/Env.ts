@@ -6,6 +6,7 @@ import { hash1, hashString } from '../rng';
 import { easings, sampleRange, type Timeline } from '../timeline';
 import type { Entity, Frame } from '../entities/types';
 import { MAX_DISTURB, type GroundFx } from './shaders';
+import { IslandShape } from './islandShape';
 
 /**
  * Interação com o ambiente (E8): mato balançando quando alguém passa, poeira dos passos e respingos na água.
@@ -39,6 +40,8 @@ export class Env {
   private readonly s = new THREE.Vector3();
   private readonly col = new THREE.Color();
   private t = 0;
+  /** Ilha (`world.island`): o mar em volta conta como água (mesma forma do `World`). */
+  private readonly island?: IslandShape;
 
   constructor(
     scene: THREE.Scene,
@@ -49,6 +52,7 @@ export class Env {
     private readonly fx: GroundFx,
     private readonly heightAt: (x: number, z: number) => number,
   ) {
+    if (world.island) this.island = new IslandShape(world.island, world.seed);
     const dustColor = { grass: '#6b5a40', dirt: '#8a7458', snow: '#e8ecef', sand: '#c4ae7c', ash: '#77746e' }[world.ground];
     this.dustAmount = { grass: 0.45, dirt: 1, snow: 0.8, sand: 1.15, ash: 1 }[world.ground];
     this.dust = this.inst(scene, new THREE.BoxGeometry(1, 1, 1), mats.basic({ color: dustColor, transparent: true, opacity: 0.4 }), 160);
@@ -74,6 +78,7 @@ export class Env {
   }
 
   isWater(x: number, z: number): boolean {
+    if (this.island?.isSea(x, z)) return true;
     const r = this.world.river;
     return !!r && Math.abs(z - r.z) < r.width / 2 - 0.3 && Math.abs(x) < this.world.size / 2;
   }
