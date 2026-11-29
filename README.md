@@ -122,12 +122,21 @@ Copie `src/episodes/portal-brasil.ts`, troque o `id` e edite os `beats`. Cada be
 | `label` | título grande ("DIA 1") |
 | `caption` / `narration` | legenda / texto falado (se `narration` faltar, fala a legenda) |
 | `objective` | faixa "OBJETIVO: ..." (herda; `''` esconde) |
-| `card` | card de estratégia `{ title, text }` (substitui a legenda) |
+| `card` | rótulo de estratégia `{ title, text }`: `title` = categoria ("Técnica de selva · Armadilhas"), `text` = no máximo 6 palavras e diferente da legenda (a legenda continua falando). Com card, o painel de status some |
 | `camera` | `from` → `to`, com `pos`, `look` (ponto ou âncora como `"cav.front"`), `fov`, `shake` |
 | `env` | `night`, `fog` (negativo abre a névoa em tomadas aéreas), `music` (0..1) |
 | `stats` | números livres para as barras do HUD (`ammo`, `portal`...) |
 | `actions` | ordens por entidade (veja `src/engine/actions.ts`) |
 | `sfx` | sons pontuais: `portal`, `explosion`, `horn`, `whoosh`, `impact`, `radio`, `riser`, `boom` |
+
+No nível do episódio (opcionais):
+
+```ts
+hook:  { title: '5 vs 200', subtitle: 'GUERREIROS DE SELVA × PORTUGUESES', tagline: '30 DIAS NA AMAZÔNIA', duration: 3.4 },
+brand: { archive: 1, intro: true, endCard: { duration: 3.5 } },   // vinheta "CENÁRIO IMPOSSÍVEL · ARQUIVO #001" + cartão final
+```
+
+O HUD segue sozinho a regra de **no máximo 2 camadas de texto**: o slot do topo (título grande → card *ou* painel) e a legenda embaixo, nada nos 400 px de baixo (interface das plataformas). Cards longos ou repetindo a legenda geram aviso `[HUD]` no console (`src/engine/hudLint.ts`).
 
 Exemplos de ações:
 

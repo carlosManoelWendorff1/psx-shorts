@@ -115,7 +115,11 @@ export const Beat = z.object({
   narration: z.string().optional(),
   /** Faixa fixa "OBJETIVO: ..." no topo. Herda do beat anterior; "" esconde. */
   objective: z.string().optional(),
-  /** Card de estratégia (ex.: { title: "ESTRATÉGIA 1", text: "Perímetro em semicírculo" }). */
+  /**
+   * Card de estratégia: um RÓTULO curto, não a frase da narração (a legenda continua falando).
+   * `title` = categoria ("Técnica de selva · Armadilhas"); `text` = no máximo ~6 palavras ("Estacas no fundo, galhos por cima").
+   * Com card, o painel de status some e o título grande sai mais cedo (no máximo 2 camadas de texto).
+   */
   card: z.object({ title: z.string(), text: z.string() }).optional(),
   /** Máscara de visão em primeira pessoa: binóculo, luneta/mira ou nenhuma. */
   overlay: z.enum(['binoculars', 'scope']).optional(),
@@ -467,6 +471,42 @@ export const Hud = z
   })
   .default({});
 
+/**
+ * Gancho de abertura: título grande estilo capa ("5 vs 200") nos primeiros segundos do vídeo.
+ * Fica no topo, fora da área central da ação; a legenda do primeiro beat continua embaixo.
+ */
+export const Hook = z.object({
+  title: z.string(),
+  /** Linha amarela embaixo do título (ex.: "GUERREIROS DE SELVA × PORTUGUESES"). */
+  subtitle: z.string().optional(),
+  /** Terceira linha, menor (ex.: "30 DIAS NA AMAZÔNIA"). */
+  tagline: z.string().optional(),
+  /** Quanto tempo o gancho fica na tela (s, a partir do início do vídeo). */
+  duration: z.number().positive().default(3.2),
+});
+export type Hook = z.infer<typeof Hook>;
+
+/** Marca do canal no vídeo: vinheta curta na abertura e cartão final com chamada. */
+export const Brand = z.object({
+  channel: z.string().default('CENÁRIO IMPOSSÍVEL'),
+  /** Número do arquivo (episódio): 1 → "ARQUIVO #001". */
+  archive: z.number().int().nonnegative().optional(),
+  /** Vinheta "CENÁRIO IMPOSSÍVEL · ARQUIVO #00X" com glitch de fita no começo. */
+  intro: z.boolean().default(false),
+  introDuration: z.number().positive().default(1.4),
+  /** Cartão final, por cima dos últimos `duration` segundos (não muda a duração nem o áudio). */
+  endCard: z
+    .object({
+      duration: z.number().positive().default(3.5),
+      cta: z.string().default('INSCREVA-SE'),
+      prompt: z.string().default('QUAL O PRÓXIMO CONFRONTO?'),
+      /** Linha menor embaixo da pergunta. */
+      hint: z.string().default('COMENTA AQUI EMBAIXO'),
+    })
+    .optional(),
+});
+export type Brand = z.infer<typeof Brand>;
+
 export const Audio = z
   .object({
     /** 'edge' = grátis (Microsoft Edge TTS). 'elevenlabs' = precisa de ELEVENLABS_API_KEY no .env. */
@@ -510,6 +550,10 @@ export const Episode = z.object({
   world: World,
   entities: z.array(EntityDef),
   hud: Hud,
+  /** Gancho de abertura (opcional). */
+  hook: Hook.optional(),
+  /** Vinheta e cartão final do canal (opcional). */
+  brand: Brand.optional(),
   audio: Audio,
   beats: z.array(Beat).min(1),
 });

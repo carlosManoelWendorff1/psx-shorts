@@ -57,7 +57,7 @@ export class Engine {
       if (this.entities.has(def.id)) throw new Error(`id de entidade repetido: ${def.id}`);
       this.entities.set(def.id, createEntity(def, ctx));
     }
-    this.hud = new Hud(episode.hud, episode.width, episode.height);
+    this.hud = new Hud(episode);
     this.ash = new Ash(this.scene, mats);
     this.scene.add(this.moon);
     this.director = new CameraDirector(this.scene, {

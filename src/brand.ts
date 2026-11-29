@@ -6,6 +6,7 @@
 import { Engine } from './engine/Engine';
 import { episodes } from './episodes';
 import { Episode, type EpisodeInput } from './episodes/schema';
+import { CHANNEL, outlined, rec, subtitle, title, VHS_FONT as FONT } from './engine/vhsText';
 
 declare global {
   interface Window {
@@ -13,8 +14,6 @@ declare global {
   }
 }
 
-const CHANNEL = 'CENÁRIO IMPOSSÍVEL';
-const FONT = '"VT323", monospace';
 const kind = new URLSearchParams(location.search).get('kind') ?? 'banner';
 const base = episodes['piloto-selva-vs-caravelas'];
 
@@ -119,48 +118,7 @@ const SHOTS: Record<string, Shot> = {
   },
 };
 
-// ---------- tipografia "fita VHS" ----------
-
-function outlined(g: CanvasRenderingContext2D, text: string, x: number, y: number, color: string, stroke: number) {
-  g.lineJoin = 'round';
-  g.lineWidth = stroke;
-  g.strokeStyle = '#000';
-  g.strokeText(text, x, y);
-  g.fillStyle = color;
-  g.fillText(text, x, y);
-}
-
-/** Título grande com separação de cor (vermelho/ciano) de fita gasta. */
-function title(g: CanvasRenderingContext2D, x: number, y: number, size: number, text: string) {
-  g.font = `${size}px ${FONT}`;
-  g.textAlign = 'center';
-  g.textBaseline = 'alphabetic';
-  const off = size * 0.035;
-  g.globalAlpha = 0.85;
-  g.fillStyle = '#ff2a2a';
-  g.fillText(text, x - off, y);
-  g.fillStyle = '#2ad8ff';
-  g.fillText(text, x + off, y);
-  g.globalAlpha = 1;
-  outlined(g, text, x, y, '#f2ecd8', size * 0.09);
-}
-
-function subtitle(g: CanvasRenderingContext2D, x: number, y: number, size: number, text: string) {
-  g.font = `${size}px ${FONT}`;
-  g.textAlign = 'center';
-  outlined(g, text, x, y, '#e8c25a', size * 0.14);
-}
-
-/** Selo "● REC" de câmera VHS. */
-function rec(g: CanvasRenderingContext2D, x: number, y: number, s: number) {
-  g.fillStyle = '#e02424';
-  g.beginPath();
-  g.arc(x + 14 * s, y - 12 * s, 12 * s, 0, Math.PI * 2);
-  g.fill();
-  g.font = `${44 * s}px ${FONT}`;
-  g.textAlign = 'left';
-  outlined(g, 'REC', x + 34 * s, y, '#f2ecd8', 5 * s);
-}
+// Tipografia "fita VHS" (título, subtítulo, REC): compartilhada com o HUD em src/engine/vhsText.ts.
 
 function vignette(g: CanvasRenderingContext2D, w: number, h: number, k: number) {
   const r = g.createRadialGradient(w / 2, h / 2, w * 0.25, w / 2, h / 2, w * 0.72);
@@ -180,6 +138,9 @@ const ep = Episode.parse({
   height: shot.height,
   psx: { height: shot.psxHeight },
   hud: { vhs: false, bars: [], counters: [] },
+  // As peças estáticas desenham o próprio texto: sem gancho, vinheta ou cartão final do vídeo.
+  hook: undefined,
+  brand: undefined,
   beats: [shot.beat],
 });
 const canvas = document.getElementById('out') as HTMLCanvasElement;
