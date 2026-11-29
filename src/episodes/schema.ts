@@ -340,6 +340,8 @@ export const SquadDef = z.object({
   camo: z.string().default('#4b5320'),
   /** Equipamento: `selva` (camuflado, chapéu/capacete, mochila) ou `tatico` (farda preta, colete, capacete com visão noturna, fuzil com supressor e luneta). */
   kit: z.enum(['selva', 'tatico']).default('selva'),
+  /** Texto de identificação na farda (kit tático): faixa nas costas e tarja no peito. Só texto, nunca brasões oficiais. */
+  patch: z.string().optional(),
   /** Começa escondido; aparece em beats com `hidden: false`. */
   defaultHidden: z.boolean().default(false),
   /** y absoluto (pos.y + membro.y) em vez de "acima do chão": nadando (y ≈ -0.4), no alto de torre, no casco de um navio. */

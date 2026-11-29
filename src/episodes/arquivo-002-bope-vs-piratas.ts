@@ -16,10 +16,10 @@ import { defineEpisode, type Vec3 } from './schema';
 const LOOK_PIR = { head: 1.5, height: [0.92, 1.08] as [number, number], build: [0.95, 1.25] as [number, number], skin: ['#e3b68c', '#c9915f', '#a06a42', '#74482a', '#f0c9a4'], beard: 0.55, mustache: 0.6, helmet: 0.5, patch: 0.3, earring: 0.5 };
 const LOOK_OP = { head: 1.45, beard: 0.15, mustache: 0.3 };
 const PIR = { kind: 'army', unit: 'pirate', cols: 1, rows: 1, front: [0, 0, 0] as Vec3, yaw: 0, tabard: '#5b2a1a', trim: '#a3241f', torchEvery: 99, look: LOOK_PIR } as const;
-const DECK = 5.95;
+const DECK = 5.4;
 
 const ARMIES = ['capitao', 'sentinelas', 'dormindo', 'remadores1', 'remadores2', 'desembarque', 'rendidos'];
-const SQUADS = ['opPraia', 'opForte', 'opMuro', 'sniper', 'flancoA', 'flancoB', 'nadadores', 'escaladores', 'opFinal'];
+const SQUADS = ['opBote', 'opPraia', 'opForte', 'opMuro', 'sniper', 'flancoA', 'flancoB', 'nadadores', 'escaladores', 'opFinal'];
 
 /** Cada beat diz só quem aparece; o resto fica escondido. */
 type Act = Record<string, unknown>;
@@ -69,7 +69,7 @@ export default defineEpisode({
 
     // ── Piratas ──
     { ...PIR, id: 'capitao', spots: [[9, 50, 200]], look: { ...LOOK_PIR, helmet: 1, beard: 1, patch: 1, earring: 1 } },
-    { ...PIR, id: 'sentinelas', elevation: DECK, torchEvery: 1, spots: [[-6, 73.6, 180], [-2.5, 73.4, 180], [3, 73.6, 180], [7, 73.6, 170], [-10, 73.8, 190], [11, 74, 180]] },
+    { ...PIR, id: 'sentinelas', elevation: DECK, torchEvery: 1, spots: [[-6, 74, 180], [-2.5, 73.8, 180], [3, 74, 180], [7, 74, 170], [-4.5, 77.5, 190], [5.5, 77.5, 180]] },
     { ...PIR, id: 'dormindo', spots: [[-3, 10, 90], [2.5, 8.5, 200], [4, 14, 250], [-2, 15.5, 30]] },
     { ...PIR, id: 'remadores1', spots: Array.from({ length: 10 }, (_, i) => [-8 + (i % 2), 68 + i]) },
     { ...PIR, id: 'remadores2', spots: Array.from({ length: 10 }, (_, i) => [8 + (i % 2), 68 + i]) },
@@ -83,15 +83,16 @@ export default defineEpisode({
     { ...PIR, id: 'rendidos', kind: 'army', spots: undefined, cols: 6, rows: 3, spacing: 1.6, front: [0, 0, 40], yaw: Math.PI },
 
     // ── Operadores (kit tático: farda preta, capacete com visão noturna, supressor) ──
-    { id: 'opPraia', kind: 'squad', kit: 'tatico', pos: [-22, 0, 51], facing: 2.46, defaultHidden: true, look: LOOK_OP, members: [[0, 0, 0], [1.4, 0, 0.6], [-1.3, 0, 0.9], [0.6, 0, 1.9], [2.2, 0, 1.6], [-0.7, 0, 2.6]] },
-    { id: 'opForte', kind: 'squad', kit: 'tatico', pos: [0, 0, 24.6], facing: Math.PI, defaultHidden: true, look: LOOK_OP, members: FILE },
-    { id: 'opMuro', kind: 'squad', kit: 'tatico', pos: [-4, 0, 19.2], facing: Math.PI, defaultHidden: true, look: LOOK_OP, members: SIX_LINE },
-    { id: 'sniper', kind: 'squad', kit: 'tatico', pos: [-8.4, 19.4, 4.4], absolute: true, facing: 0.11, defaultHidden: true, look: LOOK_OP, members: [[0, 0, 0]] },
-    { id: 'flancoA', kind: 'squad', kit: 'tatico', pos: [-16, 0, 49], facing: 1.75, defaultHidden: true, look: LOOK_OP, members: [[0, 0, 0], [-0.8, 0, 1.6], [0.6, 0, -1.6]] },
-    { id: 'flancoB', kind: 'squad', kit: 'tatico', pos: [16, 0, 49], facing: -1.75, defaultHidden: true, look: LOOK_OP, members: [[0, 0, 0], [0.8, 0, 1.6], [-0.6, 0, -1.6]] },
-    { id: 'nadadores', kind: 'squad', kit: 'tatico', pos: [-7, -0.45, 62], absolute: true, facing: 0.6, defaultHidden: true, look: LOOK_OP, members: [[0, 0, 0], [-1.2, 0, -1.4]] },
-    { id: 'escaladores', kind: 'squad', kit: 'tatico', pos: [1.5, 1.2, 70.6], absolute: true, facing: 0, defaultHidden: true, look: LOOK_OP, members: [[0, 0, 0], [1.3, 1.1, 0]] },
-    { id: 'opFinal', kind: 'squad', kit: 'tatico', pos: [22, 0, 50], facing: -0.7, defaultHidden: true, look: LOOK_OP, members: SIX_LINE },
+    { id: 'opBote', kind: 'squad', kit: 'tatico', patch: 'BOPE', pos: [-62, 0, 104], facing: 0, defaultHidden: true, look: LOOK_OP, members: SIX_LINE },
+    { id: 'opPraia', kind: 'squad', kit: 'tatico', patch: 'BOPE', pos: [-22, 0, 51], facing: 2.46, defaultHidden: true, look: LOOK_OP, members: [[0, 0, 0], [1.4, 0, 0.6], [-1.3, 0, 0.9], [0.6, 0, 1.9], [2.2, 0, 1.6], [-0.7, 0, 2.6]] },
+    { id: 'opForte', kind: 'squad', kit: 'tatico', patch: 'BOPE', pos: [0, 0, 24.6], facing: Math.PI, defaultHidden: true, look: LOOK_OP, members: FILE },
+    { id: 'opMuro', kind: 'squad', kit: 'tatico', patch: 'BOPE', pos: [-4, 0, 19.2], facing: Math.PI, defaultHidden: true, look: LOOK_OP, members: SIX_LINE },
+    { id: 'sniper', kind: 'squad', kit: 'tatico', patch: 'BOPE', pos: [-8.4, 19.4, 4.4], absolute: true, facing: 0.11, defaultHidden: true, look: LOOK_OP, members: [[0, 0, 0]] },
+    { id: 'flancoA', kind: 'squad', kit: 'tatico', patch: 'BOPE', pos: [-16, 0, 49], facing: 1.75, defaultHidden: true, look: LOOK_OP, members: [[0, 0, 0], [-0.8, 0, 1.6], [0.6, 0, -1.6]] },
+    { id: 'flancoB', kind: 'squad', kit: 'tatico', patch: 'BOPE', pos: [16, 0, 49], facing: -1.75, defaultHidden: true, look: LOOK_OP, members: [[0, 0, 0], [0.8, 0, 1.6], [-0.6, 0, -1.6]] },
+    { id: 'nadadores', kind: 'squad', kit: 'tatico', patch: 'BOPE', pos: [-7, -0.45, 62], absolute: true, facing: 0.6, defaultHidden: true, look: LOOK_OP, members: [[0, 0, 0], [-1.2, 0, -1.4]] },
+    { id: 'escaladores', kind: 'squad', kit: 'tatico', patch: 'BOPE', pos: [1.5, 1.2, 70.6], absolute: true, facing: 0, defaultHidden: true, look: LOOK_OP, members: [[0, 0, 0], [1.3, 1.1, 0]] },
+    { id: 'opFinal', kind: 'squad', kit: 'tatico', patch: 'BOPE', pos: [22, 0, 50], facing: -0.7, defaultHidden: true, look: LOOK_OP, members: SIX_LINE },
 
     {
       id: 'map',
@@ -143,7 +144,7 @@ export default defineEpisode({
       caption: 'Eles chegam pela praia, de madrugada.',
       mood: 'whisper',
       env: { fog: 0, nv: 0, night: 1, music: 0.4 },
-      actions: cast({ preto: { to: [-23, 54] }, sentinelas: { pose: 'lookAround' } }),
+      actions: cast({ preto: { to: [-23, 54] }, opBote: { ride: 'preto', pose: 'crouch' }, sentinelas: { pose: 'lookAround' } }),
       camera: { from: follow('preto', { dist: 13, yaw: 330, height: 3.5, fov: 42 }), to: follow('preto', { dist: 10, yaw: 290, height: 2.5, fov: 40 }), shake: 0.03 },
     },
     {
@@ -373,7 +374,7 @@ export default defineEpisode({
       mood: 'calm',
       env: { fog: 0, nv: 0, night: 0, music: 0.5 },
       actions: cast({ galeao: { fire: 0.4, sink: [0.2, 0.6] }, rendidos: { pose: 'surrender' } }),
-      camera: { from: closeup('rendidos.hero', { shot: 'bust', side: 10 }), to: wide('rendidos', { dist: 16, yaw: 200, height: 5, fov: 46 }) },
+      camera: { from: wide('rendidos', { dist: 9, yaw: 20, height: 2.6, fov: 44 }), to: wide('rendidos', { dist: 13, yaw: 0, height: 4, fov: 46 }) },
     },
     // ── 17 · DIA 7 ──────────────────────────────────────────
     {

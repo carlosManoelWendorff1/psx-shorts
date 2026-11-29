@@ -76,6 +76,8 @@ export const ArmyAction = z.object({
 export type ArmyAction = z.infer<typeof ArmyAction>;
 
 export const SquadAction = z.object({
+  /** Embarcados: o membro i vai no assento i do bote (`ride: 'preto'`), olhando para a proa. */
+  ride: z.string().optional(),
   firing: z.boolean().default(false),
   /** Para onde atirar. Ex.: "army.front". */
   target: Target.optional(),

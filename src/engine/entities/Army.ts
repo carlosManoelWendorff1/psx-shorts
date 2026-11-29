@@ -361,7 +361,7 @@ export class Army implements Entity {
           const bow = f.resolve(`${a.ride}.bow`), stern = f.resolve(`${a.ride}.stern`);
           if (seat && Number.isFinite(seat.x)) {
             args.x = seat.x; args.z = seat.z; args.y = seat.y - 0.55;
-            args.yaw = Math.atan2(bow.x - stern.x, bow.z - stern.z) + Math.PI;
+            args.yaw = Math.atan2(bow.x - stern.x, bow.z - stern.z);
             args.marching = false;
           } else args.hidden = true;
         }

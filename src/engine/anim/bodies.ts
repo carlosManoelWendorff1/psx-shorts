@@ -36,6 +36,18 @@ function facePaintTex(skin: string) {
   });
 }
 
+/** Tarja de identificação: letras claras sobre fundo escuro (desenhadas altas: a tarja é ~3:1). */
+function textPatch(text: string) {
+  return canvasTexture(64, (g) => {
+    g.fillStyle = '#111214'; g.fillRect(0, 0, 64, 64);
+    g.fillStyle = '#d8d8d0';
+    g.font = 'bold 22px monospace';
+    g.textAlign = 'center';
+    g.textBaseline = 'middle';
+    g.save(); g.translate(32, 33); g.scale(0.95, 2.5); g.fillText(text, 0, 0); g.restore();
+  });
+}
+
 /** Olhos caricatos (brancos + pupilas) na cabeça. */
 function eyeParts(m: PsxMaterials, H: number, y: number, z: number, spread = 0.085, size = 0.085): BodyPart[] {
   const s = size * H;
@@ -82,7 +94,7 @@ export type Kit = 'selva' | 'tatico';
  * `selva`: camuflado, chapéu ou capacete, mochila. `tatico`: farda preta, colete de placas, luvas,
  * capacete com visão noturna e fuzil com supressor e luneta (operações especiais, sem insígnias).
  */
-export function soldierBody(m: PsxMaterials, camo: string, tr: Traits, kit: Kit = 'selva'): Body {
+export function soldierBody(m: PsxMaterials, camo: string, tr: Traits, kit: Kit = 'selva', patch?: string): Body {
   const H = tr.head;
   const tatico = kit === 'tatico';
   const camoMat = tatico ? m.lambert({ map: tex.hood('#202126') }) : m.lambert({ map: tex.camo(camo) });
@@ -118,6 +130,12 @@ export function soldierBody(m: PsxMaterials, camo: string, tr: Traits, kit: Kit 
   if (tatico) {
     // Colete de placas: placa frontal com porta-carregadores e rádio no ombro.
     parts.push({ bone: B.torso, geo: merge([box(0.66, 0.5, 0.08, 0, 0.56, 0.24), box(0.15, 0.2, 0.1, -0.18, 0.4, 0.3), box(0.15, 0.2, 0.1, 0, 0.4, 0.3), box(0.15, 0.2, 0.1, 0.18, 0.4, 0.3), box(0.1, 0.18, 0.08, 0.27, 0.74, 0.26)]), mat: vest });
+    if (patch) {
+      // Identificação em texto (sem brasão): faixa nas costas e tarja no peito.
+      const label = m.basic({ map: textPatch(patch) });
+      parts.push({ bone: B.torso, geo: box(0.5, 0.17, 0.02).rotateY(Math.PI).translate(0, 0.86, -0.38), mat: label });
+      parts.push({ bone: B.torso, geo: box(0.28, 0.1, 0.02, -0.13, 0.75, 0.29), mat: label });
+    }
     // Capacete balístico de corte alto + suporte e binocular de visão noturna levantado.
     parts.push({ bone: B.head, geo: merge([box(0.46 * H, 0.2 * H, 0.48 * H, 0, hy + 0.25 * H, -0.01), box(0.48 * H, 0.06 * H, 0.38 * H, 0, hy + 0.16 * H, -0.04), box(0.08 * H, 0.1 * H, 0.2 * H, -0.24 * H, hy + 0.2 * H, 0), box(0.08 * H, 0.1 * H, 0.2 * H, 0.24 * H, hy + 0.2 * H, 0)]), mat: m.lambert({ color: '#1d1e21' }) });
     parts.push({ bone: B.head, geo: merge([box(0.12 * H, 0.08 * H, 0.06 * H, 0, hy + 0.3 * H, 0.25 * H), box(0.07 * H, 0.07 * H, 0.14 * H, -0.05 * H, hy + 0.37 * H, 0.27 * H), box(0.07 * H, 0.07 * H, 0.14 * H, 0.05 * H, hy + 0.37 * H, 0.27 * H)]), mat: dark });

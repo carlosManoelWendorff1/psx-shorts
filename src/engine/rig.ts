@@ -74,8 +74,8 @@ export function rigFromBody(body: Body, spec: WeaponSpec, H: number, tr: { build
   return rig;
 }
 
-export function buildSoldierRig(m: PsxMaterials, camo: string, tr: Traits, kit: Kit = 'selva'): Rig {
-  return rigFromBody(soldierBody(m, camo, tr, kit), RIFLE, tr.head, tr);
+export function buildSoldierRig(m: PsxMaterials, camo: string, tr: Traits, kit: Kit = 'selva', patch?: string): Rig {
+  return rigFromBody(soldierBody(m, camo, tr, kit, patch), RIFLE, tr.head, tr);
 }
 
 /** Resolve a pose e copia as matrizes para os grupos dos ossos. */

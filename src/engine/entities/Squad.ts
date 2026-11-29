@@ -72,7 +72,7 @@ export class Squad implements Entity {
     const rng = new Rng(hashString(def.id) + 3);
     for (const [mi] of def.members.entries()) {
       const traits = rollTraits(def.look, rng, def.people[mi]);
-      const rig = buildSoldierRig(ctx.mats, def.camo, traits, def.kit);
+      const rig = buildSoldierRig(ctx.mats, def.camo, traits, def.kit, def.patch);
       const flash = new THREE.Mesh(box(0.3, 0.3, 0.3), flashMat);
       flash.position.copy(rig.muzzle).add(new THREE.Vector3(0, 0, 0.15));
       flash.visible = false;
@@ -156,9 +156,17 @@ export class Squad implements Entity {
     this.rigs.forEach((r, i) => {
       r.root.visible = !hidden;
       const rel = this.def.members[i];
-      const face = plan.prevFaces[i] + angleDiff(plan.prevFaces[i], plan.faces[i]) * blend;
-      const x = this.def.pos[0] + rel[0] + offX + Math.sin(this.def.facing) * adv;
-      const z = this.def.pos[2] + rel[2] + offZ + Math.cos(this.def.facing) * adv;
+      let face = plan.prevFaces[i] + angleDiff(plan.prevFaces[i], plan.faces[i]) * blend;
+      let x = this.def.pos[0] + rel[0] + offX + Math.sin(this.def.facing) * adv;
+      let z = this.def.pos[2] + rel[2] + offZ + Math.cos(this.def.facing) * adv;
+      let rideY: number | undefined;
+      if (a.ride) {
+        // Embarcado: assento i do bote, olhando para a proa.
+        const seat = f.resolve(`${a.ride}.seat${i}`);
+        const bow = f.resolve(`${a.ride}.bow`), stern = f.resolve(`${a.ride}.stern`);
+        x = seat.x; z = seat.z; rideY = seat.y - 0.5;
+        face = Math.atan2(bow.x - stern.x, bow.z - stern.z);
+      }
       const ph = this.phases[i];
       const shot = firing ? (f.t * perMember + hash1(i * 3.1)) % 1 : 1;
       let recoil = firing ? Math.max(0, 1 - shot * 6) : 0;
@@ -176,7 +184,7 @@ export class Squad implements Entity {
       const solved = setPose(r, mix, actx);
       // Deitado: o corpo acompanha a inclinação do terreno.
       const tilt = solved.lie > 0.01 ? terrainTilt(this.ctx.heightAt, x, z, face) : ZERO2;
-      this.pos.set(x, (this.def.absolute ? this.def.pos[1] : this.ctx.heightAt(x, z)) + rel[1], z);
+      this.pos.set(x, rideY ?? (this.def.absolute ? this.def.pos[1] : this.ctx.heightAt(x, z)) + rel[1], z);
       personMatrix(r.root.matrix, this.pos, face, tilt, solved.lie, r.root.scale);
       r.root.matrix.decompose(r.root.position, r.root.quaternion, r.root.scale);
       this.state[i] = { mix, ctx: actx, x, y: this.pos.y, z, face, lie: solved.lie };
