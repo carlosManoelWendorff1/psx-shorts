@@ -176,7 +176,7 @@ export class Squad implements Entity {
       const solved = setPose(r, mix, actx);
       // Deitado: o corpo acompanha a inclinação do terreno.
       const tilt = solved.lie > 0.01 ? terrainTilt(this.ctx.heightAt, x, z, face) : ZERO2;
-      this.pos.set(x, this.ctx.heightAt(x, z) + rel[1], z);
+      this.pos.set(x, (this.def.absolute ? this.def.pos[1] : this.ctx.heightAt(x, z)) + rel[1], z);
       personMatrix(r.root.matrix, this.pos, face, tilt, solved.lie, r.root.scale);
       r.root.matrix.decompose(r.root.position, r.root.quaternion, r.root.scale);
       this.state[i] = { mix, ctx: actx, x, y: this.pos.y, z, face, lie: solved.lie };

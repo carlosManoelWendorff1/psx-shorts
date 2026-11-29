@@ -315,6 +315,8 @@ export const ArmyDef = z.object({
   look: Look,
   /** Soldados soltos em posições fixas [x, z] ou [x, z, olhandoPara°] em vez da formação (ex.: guardas). Caem na ordem da lista. */
   spots: z.array(z.array(z.number()).min(2).max(3)).optional(),
+  /** Altura absoluta dos pés (ex.: convés de um navio) em vez do chão. */
+  elevation: z.number().optional(),
   /** Soldados só aparecem quando passam deste z (saindo de um portal). */
   emergeAt: z.number().optional(),
   gore: z.boolean().default(true),
@@ -340,6 +342,8 @@ export const SquadDef = z.object({
   kit: z.enum(['selva', 'tatico']).default('selva'),
   /** Começa escondido; aparece em beats com `hidden: false`. */
   defaultHidden: z.boolean().default(false),
+  /** y absoluto (pos.y + membro.y) em vez de "acima do chão": nadando (y ≈ -0.4), no alto de torre, no casco de um navio. */
+  absolute: z.boolean().default(false),
   look: Look,
   /** Traços fixos por membro, na mesma ordem de `members` ("esse soldado sempre é assim"). */
   people: z.array(Person).default([]),

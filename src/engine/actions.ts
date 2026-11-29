@@ -54,6 +54,8 @@ export const ArmyAction = z.object({
    * crouch, crouchAim, signal... Sem isso: `march`/`run` quando anda, `idle` parado. Mortes são automáticas.
    */
   pose: z.string().optional(),
+  /** Embarcados: o soldado i senta no assento i do bote (`ride: 'bote1'`), de costas para a proa, e anda com ele. Pose padrão: `row`. */
+  ride: z.string().optional(),
   /** Segundos de desencontro entre soldados ao começar a pose (ex.: recargas não sincronizadas). Padrão 1.2. */
   stagger: z.number().optional(),
   /** Atirar (portugueses com arcabuz): `{ firing: true, target: 'selva.m1' }` — clarão, fumaça e a recarga lenta. */

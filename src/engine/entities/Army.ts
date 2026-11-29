@@ -26,6 +26,8 @@ interface Soldier {
 
 /** Argumentos do último `updateRigged` de cada soldado (o `lateUpdate` refaz a pose com a mira). */
 interface RigArgs {
+  /** x da raiz quando não é o da formação (embarcado). */
+  x?: number;
   z: number;
   y: number;
   yaw: number;
@@ -199,7 +201,7 @@ export class Army implements Entity {
     for (const b of ctx.tl.beats) {
       const a = ArmyAction.parse(b.actions[def.id] ?? {});
       const sp = Math.abs(a.speed);
-      const pose = a.pose ?? (sp > 0.01 ? (sp > 2.6 ? 'run' : 'march') : 'idle');
+      const pose = a.pose ?? (a.ride ? 'row' : sp > 0.01 ? (sp > 2.6 ? 'run' : 'march') : 'idle');
       if (pose !== cur.pose) cur = { pose, start: b.start, prev: cur.pose, prevStart: cur.start };
       this.beatPose.push({ ...cur });
     }
@@ -289,6 +291,11 @@ export class Army implements Entity {
     });
   }
 
+  /** Chão dos pés: o convés (`elevation`) ou o terreno. */
+  private groundY(x: number, z: number): number {
+    return this.def.elevation ?? this.ctx.heightAt(x, z);
+  }
+
   private instanced(geo: THREE.BufferGeometry, mat: THREE.Material, count: number): THREE.InstancedMesh {
     const m = new THREE.InstancedMesh(geo, mat, Math.max(1, count));
     m.frustumCulled = false;
@@ -329,7 +336,7 @@ export class Army implements Entity {
       if (!dead) alive++;
       const fall = dead ? Math.min(1, (t - s.dieAt) * 3.5) : 0;
       const z = s.z0 + (dead ? this.offsetAt(s.dieAt) : off);
-      const y = this.ctx.heightAt(s.x, z);
+      const y = this.groundY(s.x, z);
       const ph = t * gait + s.phase;
       const moving = marching && !dead;
       const bob = moving ? Math.abs(Math.sin(ph)) * (this.cavalry ? 0.3 : 0.14) : Math.sin(t * 1.3 + s.phase) * 0.015;
@@ -348,6 +355,16 @@ export class Army implements Entity {
       const tr = s.traits;
       if (this.rigged) {
         const args: RigArgs = { z, y, yaw: s.yaw + turned + this.def.yaw, hidden, dead, marching, off, torch: torchesOn && this.torchSet.has(i) };
+        if (a.ride && !dead) {
+          // Embarcado: senta no assento i, de costas para a proa (remador), e acompanha o bote.
+          const seat = f.resolve(`${a.ride}.seat${i}`);
+          const bow = f.resolve(`${a.ride}.bow`), stern = f.resolve(`${a.ride}.stern`);
+          if (seat && Number.isFinite(seat.x)) {
+            args.x = seat.x; args.z = seat.z; args.y = seat.y - 0.55;
+            args.yaw = Math.atan2(bow.x - stern.x, bow.z - stern.z) + Math.PI;
+            args.marching = false;
+          } else args.hidden = true;
+        }
         this.args[i] = args;
         this.updateRigged(f, i, s, args);
       } else {
@@ -361,7 +378,7 @@ export class Army implements Entity {
         if (this.rigged) {
           // Poça sob o tronco caído (cada morte cai para um lado).
           this.v.setFromMatrixPosition(this.torsoM[i]);
-          this.v.y = this.ctx.heightAt(this.v.x, this.v.z) + 0.04;
+          this.v.y = this.groundY(this.v.x, this.v.z) + 0.04;
         } else this.v.set(s.x, y + 0.04, z - (this.cavalry ? 0 : 1.1));
         this.m4.compose(this.v, this.q.identity(), this.s.set(grow * (this.cavalry ? 1.5 : 1), 1, grow * (this.cavalry ? 1.5 : 1)));
         this.pools.setMatrixAt(i, this.m4);
@@ -405,11 +422,12 @@ export class Army implements Entity {
   private updateRigged(f: Frame, i: number, s: Soldier, args: RigArgs, aim?: { yaw: number; pitch: number }): void {
     const { y, yaw, hidden, dead, marching, off, torch } = args;
     let { z } = args;
-    let x = s.x;
+    let x = args.x ?? s.x;
+    const rideX = x;
     const t = f.t;
     const tr = s.traits;
     if (hidden) {
-      this.rootM[i].makeTranslation(s.x, y, z);
+      this.rootM[i].makeTranslation(x, y, z);
       for (const p of this.parts) p.setMatrixAt(i, this.zero);
       return;
     }
@@ -471,11 +489,11 @@ export class Army implements Entity {
           }
         : undefined,
     );
-    if (sv.lie > 0.01) {
+    if (sv.lie > 0.01 && this.def.elevation === undefined) {
       const tl = terrainTilt(this.ctx.heightAt, x, z, yaw);
       this.tilt[0] = tl[0]; this.tilt[1] = tl[1];
     } else { this.tilt[0] = 0; this.tilt[1] = 0; }
-    this.v.set(x, x === s.x && z === args.z ? y : this.ctx.heightAt(x, z), z);
+    this.v.set(x, x === rideX && z === args.z ? y : this.groundY(x, z), z);
     personMatrix(this.rootM[i], this.v, yaw, this.tilt, sv.lie, this.s.set(tr.build, tr.height, tr.build));
     const W = this.rootM[i];
     this.headM[i].multiplyMatrices(W, sv.bones[B.head]);
@@ -583,7 +601,7 @@ export class Army implements Entity {
         const s = this.soldiers[h.victim];
         if (!s) continue;
         const z = s.z0 + this.offsetAt(h.hitAt);
-        this.mz.set(s.x, this.ctx.heightAt(s.x, z) + (typeof h.aim === 'string' && h.aim.endsWith('.head') ? 1.6 : 1.2) * s.traits.height, z);
+        this.mz.set(s.x, this.groundY(s.x, z) + (typeof h.aim === 'string' && h.aim.endsWith('.head') ? 1.6 : 1.2) * s.traits.height, z);
         this.dz.set(h.to[0] - h.from[0], (h.to[1] - h.from[1]) * 0.3, h.to[2] - h.from[2]).normalize();
         this.blood.emit(t, h.hitAt, this.mz, this.dz, h.seed);
       }
@@ -593,7 +611,7 @@ export class Army implements Entity {
         if (t < t0 || t > t0 + this.dust.life) continue;
         if (this.rigged) this.mz.setFromMatrixPosition(this.torsoM[d.victim]);
         else this.mz.setFromMatrixPosition(this.rootM[d.victim]);
-        this.mz.y = this.ctx.heightAt(this.mz.x, this.mz.z) + 0.05;
+        this.mz.y = this.groundY(this.mz.x, this.mz.z) + 0.05;
         this.dust.emit(t, t0, this.mz, this.up, d.victim * 7 + 1);
       }
     }
@@ -617,9 +635,9 @@ export class Army implements Entity {
       for (let k = 0; k < va.arrows && slot < arrows.count; k++, slot++) {
         const seed = w.seed * 131 + k;
         const shooter = this.soldiers[Math.floor(hash1(seed) * Math.min(this.soldiers.length, this.def.cols * 3))];
-        this.a.set(shooter.x, this.ctx.heightAt(shooter.x, shooter.z0 + off) + 1.8, shooter.z0 + off);
+        this.a.set(shooter.x, this.groundY(shooter.x, shooter.z0 + off) + 1.8, shooter.z0 + off);
         this.b.set(tx + (hash1(seed + 1) - 0.5) * va.spread * 2, ty - 1.2, tz + (hash1(seed + 2) - 0.5) * va.spread);
-        this.b.y = this.ctx.heightAt(this.b.x, this.b.z);
+        this.b.y = this.groundY(this.b.x, this.b.z);
         const p = Math.min(1, (age - hash1(seed + 3) * 0.25) / FLIGHT);
         if (p < 0) { this.hide(arrows, slot); continue; }
         const h = this.a.distanceTo(this.b) * 0.3;
@@ -669,9 +687,9 @@ export class Army implements Entity {
     const x = this.def.front[0];
     if (name === 'center') {
       const zc = z - (this.def.rows * this.spacing * 1.15) / 2;
-      return this.out.set(x, this.ctx.heightAt(x, zc) + 1.2, zc);
+      return this.out.set(x, this.groundY(x, zc) + 1.2, zc);
     }
-    return this.out.set(x, this.ctx.heightAt(x, z) + 1.2, z);
+    return this.out.set(x, this.groundY(x, z) + 1.2, z);
   }
 
   /** Ponto de um soldado no mundo: corpo, cabeça, olhos (um pouco à frente do rosto, para POV) ou arma. */
