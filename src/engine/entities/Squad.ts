@@ -1,14 +1,28 @@
 import * as THREE from 'three';
 import type { SquadDef } from '../../episodes/schema';
 import { SquadAction } from '../actions';
+import { aimAt, combatAgenda, lastShotBefore, recoilOf, type ShotEvent } from '../combat';
 import { box } from '../models';
-import { personMatrix, terrainTilt } from '../anim/animator';
+import { personMatrix, terrainTilt, type PoseMix } from '../anim/animator';
+import type { AnimCtx } from '../anim/poses';
 import { buildSoldierRig, setPose, type Rig } from '../rig';
 import { hash1, hashString, Rng } from '../rng';
 import { rollTraits } from '../traits';
 import { easings, sampleRange } from '../timeline';
 import type { BuildCtx, Entity, Frame } from './types';
-import { Tracers } from './Tracers';
+import { Puffs } from './Puffs';
+import { Streaks, Tracers } from './Tracers';
+
+/** O que o `update` resolveu para cada membro (o `lateUpdate` refaz a pose com a mira). */
+interface MemberState {
+  mix: PoseMix;
+  ctx: AnimCtx;
+  x: number;
+  y: number;
+  z: number;
+  face: number;
+  lie: number;
+}
 
 interface BeatPlan {
   start: THREE.Vector2; // deslocamento acumulado no início do beat
@@ -43,6 +57,14 @@ export class Squad implements Entity {
   private readonly phases: number[] = [];
   private readonly tmp = new THREE.Vector3();
   private readonly pos = new THREE.Vector3();
+  /** Tiro mirado: disparos de cada membro por beat ("beat#membro"), riscos das balas e poeira dos erros. */
+  private readonly shots = new Map<string, ShotEvent[]>();
+  private readonly combatBeats = new Set<number>();
+  private readonly streaks: Streaks;
+  private readonly quietStreaks: Streaks;
+  private readonly dust: Puffs;
+  private readonly state: MemberState[] = [];
+  private hiddenNow = false;
 
   constructor(private readonly def: SquadDef, private readonly ctx: BuildCtx) {
     this.id = def.id;
@@ -64,6 +86,16 @@ export class Squad implements Entity {
     this.bullets = new Tracers(ctx.scene, 10, '#cfd8b8');
     ctx.scene.add(this.light);
     this.buildPlan();
+    for (const e of combatAgenda(ctx.entities, ctx.tl).byShooter.get(this.id) ?? []) {
+      const k = `${e.beat}#${e.member}`;
+      if (!this.shots.has(k)) this.shots.set(k, []);
+      this.shots.get(k)!.push(e);
+      this.combatBeats.add(e.beat);
+    }
+    // Bala com supressor: risco mais apagado, mas visível.
+    this.streaks = new Streaks(ctx.scene, '#ffe08a', 0.04);
+    this.quietStreaks = new Streaks(ctx.scene, '#b9c4a0', 0.03);
+    this.dust = new Puffs(ctx.scene, ctx.mats, 'dust', '#7d6e52', 48);
   }
 
   /** Pré-calcula, beat a beat, onde o grupo começa, quanto anda, e a pose/direção de cada membro. */
@@ -80,7 +112,7 @@ export class Squad implements Entity {
       const prevPoses = poses, prevFaces = faces;
       // Atirando sem pose explícita: mira na variante da pose atual (em pé, agachado ou deitado).
       const aimFrom = (p: string) => (/prone|crawl/i.test(p) ? 'proneAim' : /crouch|binoculars|dig|sit/i.test(p) ? 'crouchAim' : /^death/.test(p) ? p : 'aim');
-      poses = poses.map((p, i) => a.poses?.[i] ?? a.pose ?? (a.firing ? aimFrom(p) : p));
+      poses = poses.map((p, i) => a.poses?.[i] ?? a.pose ?? (a.firing || a.engage ? aimFrom(p) : p));
       const moveFace = move.lengthSq() > 0.01 ? Math.atan2(move.x, move.y) : undefined;
       faces = faces.map((f, i) => {
         const deg = a.faces?.[i] ?? a.face;
@@ -106,7 +138,11 @@ export class Squad implements Entity {
     const blend = Math.min(1, f.at.local / BLEND);
     const adv = sampleRange(a.advance, f.at.k);
 
-    const firing = a.firing && !!a.target && !hidden;
+    // Tiro mirado (agenda de combate): coice/clarão só nos disparos; mira e balas no `lateUpdate`.
+    const combat = this.combatBeats.has(f.at.beat.index) && !hidden;
+    const firing = !combat && a.firing && !!a.target && !hidden;
+    this.hiddenNow = hidden;
+    if (combat) this.light.intensity = 0;
     const loud = firing && !a.silent;
     const tick = Math.floor(f.t * 24);
     const muzzles: THREE.Vector3[] = [];
@@ -125,21 +161,28 @@ export class Squad implements Entity {
       const z = this.def.pos[2] + rel[2] + offZ + Math.cos(this.def.facing) * adv;
       const ph = this.phases[i];
       const shot = firing ? (f.t * perMember + hash1(i * 3.1)) % 1 : 1;
-      const recoil = firing ? Math.max(0, 1 - shot * 6) : 0;
+      let recoil = firing ? Math.max(0, 1 - shot * 6) : 0;
+      let flash = firing && recoil > 0.3;
+      if (combat) {
+        const last = lastShotBefore(this.shots.get(`${f.at.beat.index}#${i}`) ?? [], f.t);
+        const age = last ? f.t - last.t : Infinity;
+        recoil = recoilOf(age);
+        flash = age < 1 / 15; // dois quadros a 30 fps, só no disparo
+        if (flash) this.light.intensity = a.silent ? 2 + 4 * f.night : 10 + 20 * f.night;
+      }
       const changed = plan.prevPoses[i] !== plan.poses[i];
-      const solved = setPose(
-        r,
-        { from: plan.prevPoses[i], to: plan.poses[i], k: changed ? blend : 1, tauFrom: f.t - plan.prevPoseStart[i] },
-        { t: f.t, ph, dist, moving: walking, tau: f.t - plan.poseStart[i], w: r.spec, H: r.H, recoil, side: hash1(i * 5.3) > 0.5 ? 1 : -1 },
-      );
+      const mix: PoseMix = { from: plan.prevPoses[i], to: plan.poses[i], k: changed ? blend : 1, tauFrom: f.t - plan.prevPoseStart[i] };
+      const actx: AnimCtx = { t: f.t, ph, dist, moving: walking, tau: f.t - plan.poseStart[i], w: r.spec, H: r.H, recoil, side: hash1(i * 5.3) > 0.5 ? 1 : -1 };
+      const solved = setPose(r, mix, actx);
       // Deitado: o corpo acompanha a inclinação do terreno.
       const tilt = solved.lie > 0.01 ? terrainTilt(this.ctx.heightAt, x, z, face) : ZERO2;
       this.pos.set(x, this.ctx.heightAt(x, z) + rel[1], z);
       personMatrix(r.root.matrix, this.pos, face, tilt, solved.lie, r.root.scale);
       r.root.matrix.decompose(r.root.position, r.root.quaternion, r.root.scale);
+      this.state[i] = { mix, ctx: actx, x, y: this.pos.y, z, face, lie: solved.lie };
       // Clarão no cano: grande sem supressor; pequeno com supressor (ainda visível à noite).
       const fl = this.flashes[i];
-      fl.visible = firing && recoil > 0.3;
+      fl.visible = flash;
       fl.scale.setScalar(a.silent ? 0.45 : 1);
       if (firing) {
         r.root.updateWorldMatrix(true, true);
@@ -147,7 +190,11 @@ export class Squad implements Entity {
       }
     });
 
-    this.light.intensity = firing && hash1(tick) > 0.4 ? (a.silent ? 2 + 4 * f.night : 10 + 20 * f.night) : 0;
+    if (!combat) this.light.intensity = firing && hash1(tick) > 0.4 ? (a.silent ? 2 + 4 * f.night : 10 + 20 * f.night) : 0;
+    else {
+      const lit = this.flashes.findIndex((fl) => fl.visible);
+      if (lit >= 0) muzzles.push(this.rigs[lit].weapon.localToWorld(this.rigs[lit].muzzle.clone()));
+    }
     if (muzzles.length) this.light.position.copy(muzzles[0]).add(new THREE.Vector3(0, 1, 0));
     this.tracers.update(f.t, loud ? muzzles : [], loud ? f.resolve(a.target!) : null, a.spread);
     const quiet = firing && a.silent;
@@ -156,6 +203,91 @@ export class Squad implements Entity {
 
     const c = this.rigs[0].root.position;
     this.center.set(c.x, c.y + 1.4, c.z);
+  }
+
+  /**
+   * Mira de verdade: com todas as entidades já posicionadas, aponta a arma de quem atira para a âncora VIVA do alvo
+   * (troca de alvo suave depois de cada abate) e desenha as balas saindo do cano, ao longo do cano.
+   */
+  lateUpdate(f: Frame): void {
+    this.streaks.begin();
+    this.quietStreaks.begin();
+    this.dust.begin();
+    const bi = f.at.beat.index;
+    if (this.combatBeats.has(bi) && !this.hiddenNow) {
+      this.rigs.forEach((r, i) => {
+        const evs = this.shots.get(`${bi}#${i}`);
+        if (evs) this.aimMember(f, r, i, evs);
+      });
+    }
+    // Poeira onde os tiros errados batem (também no beat seguinte, se a bala chega depois do corte).
+    for (const b of [bi - 1, bi]) {
+      if (b < 0) continue;
+      for (let i = 0; i < this.rigs.length; i++)
+        for (const e of this.shots.get(`${b}#${i}`) ?? []) {
+          if (e.hit || f.t < e.hitAt || f.t > e.hitAt + this.dust.life) continue;
+          this.tmp.set(e.to[0], this.ctx.heightAt(e.to[0], e.to[2]) + 0.05, e.to[2]);
+          this.dust.emit(f.t, e.hitAt, this.tmp, UP, e.seed, 0.8);
+        }
+    }
+    this.streaks.end();
+    this.quietStreaks.end();
+    this.dust.end();
+  }
+
+  private readonly aimP = new THREE.Vector3();
+  private readonly aimQ = new THREE.Vector3();
+  private readonly inv = new THREE.Matrix4();
+  private readonly mz = new THREE.Vector3();
+  private readonly dz = new THREE.Vector3();
+
+  private aimMember(f: Frame, r: Rig, i: number, evs: ShotEvent[]): void {
+    const st = this.state[i];
+    const aim = aimAt(evs, f.t);
+    if (!st || !aim) return;
+    const P = this.aimP.copy(f.resolve(aim.a.aim));
+    if (aim.k > 0) P.lerp(this.aimQ.copy(f.resolve(aim.b.aim)), aim.k);
+    // Alvo fora do arco da arma: o corpo gira junto (deitado gira pouco).
+    const low = st.lie > 0.5;
+    const bearing = Math.atan2(P.x - st.x, P.z - st.z);
+    const diff = angleDiff(st.face, bearing);
+    const lim = low ? 0.35 : 0.75;
+    const face = Math.abs(diff) > lim ? st.face + diff - Math.sign(diff) * lim : st.face;
+    const tilt = st.lie > 0.01 ? terrainTilt(this.ctx.heightAt, st.x, st.z, face) : ZERO2;
+    this.pos.set(st.x, st.y, st.z);
+    let yaw = 0, pitch = 0;
+    const ctx: AnimCtx = { ...st.ctx };
+    for (let it = 0; it < 3; it++) {
+      ctx.aimYaw = yaw;
+      ctx.aimPitch = pitch;
+      setPose(r, st.mix, ctx);
+      personMatrix(r.root.matrix, this.pos, face, tilt, st.lie, r.root.scale);
+      r.root.matrix.decompose(r.root.position, r.root.quaternion, r.root.scale);
+      r.root.updateMatrixWorld(true);
+      if (it === 2) break;
+      // Tudo no espaço do modelo: boca do cano, direção do cano e o alvo.
+      const W = r.weapon.matrix;
+      this.mz.copy(r.muzzle).applyMatrix4(W);
+      this.dz.setFromMatrixColumn(W, 2).normalize();
+      const v = this.tmp.copy(P).applyMatrix4(this.inv.copy(r.root.matrixWorld).invert()).sub(this.mz);
+      yaw += angleDiff(Math.atan2(this.dz.x, this.dz.z), Math.atan2(v.x, v.z));
+      pitch += Math.atan2(v.y, Math.hypot(v.x, v.z)) - Math.atan2(this.dz.y, Math.hypot(this.dz.x, this.dz.z));
+      yaw = Math.max(-1.2, Math.min(1.2, yaw));
+      pitch = Math.max(-0.9, Math.min(0.9, pitch));
+    }
+    // Balas em voo: saem da boca do cano e andam AO LONGO do cano até o alvo.
+    const mw = r.weapon.localToWorld(this.mz.copy(r.muzzle));
+    const dw = this.dz.set(0, 0, 1).transformDirection(r.weapon.matrixWorld);
+    for (const e of evs) {
+      if (f.t < e.t || f.t > Math.max(e.hitAt, e.t + 0.034)) continue;
+      const end = e.hit ? this.aimQ.copy(f.resolve(e.aim)) : this.aimQ.set(e.to[0], this.ctx.heightAt(e.to[0], e.to[2]), e.to[2]);
+      const L = Math.max(0.5, end.sub(mw).dot(dw));
+      const p = Math.min(1, (f.t - e.t) / Math.max(1e-3, e.hitAt - e.t));
+      const len = e.silent ? 1.6 : 2.6;
+      const head = this.aimP.copy(mw).addScaledVector(dw, Math.max(0.15, L * p));
+      const tail = this.aimQ.copy(mw).addScaledVector(dw, Math.max(0, L * p - len));
+      (e.silent ? this.quietStreaks : this.streaks).add(tail, head);
+    }
   }
 
   /** Âncoras: "" (centro do grupo), "m0", "m0.head" (rosto), "m0.weapon" (arma)... */
@@ -182,6 +314,7 @@ export class Squad implements Entity {
 }
 
 const ZERO2: [number, number] = [0, 0];
+const UP = new THREE.Vector3(0, 1, 0);
 
 /** Menor diferença entre dois ângulos. */
 function angleDiff(a: number, b: number): number {

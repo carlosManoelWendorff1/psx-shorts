@@ -1,6 +1,9 @@
 import * as THREE from 'three';
 import type { ArmyDef } from '../../episodes/schema';
 import { ArmyAction, FLIGHT, volleyTimes, type Event } from '../actions';
+import { ARQ_RAISE, ARQ_RECOVER, ARQ_RELOAD, combatAgenda, DEATH_CONTACT, lastShotBefore, type DeathName, type ShotEvent } from '../combat';
+import type { PoseMix } from '../anim/animator';
+import { Puffs } from './Puffs';
 import { archerParts, arrowGeo, bannerPart, box, cavalryParts, conquistadorModel, cyl, knightParts, merge, type FaceRoles, type Part } from '../models';
 import { rollTraits, type Traits } from '../traits';
 import { personMatrix, solveMix, terrainTilt } from '../anim/animator';
@@ -17,6 +20,20 @@ interface Soldier {
   yaw: number;
   dieAt: number;
   traits: Traits;
+  /** Morte por tiro (agenda de combate): variante, lado e direção da bala (horizontal, unitária). */
+  shot?: { death: DeathName; side: 1 | -1; dx: number; dz: number };
+}
+
+/** Argumentos do último `updateRigged` de cada soldado (o `lateUpdate` refaz a pose com a mira). */
+interface RigArgs {
+  z: number;
+  y: number;
+  yaw: number;
+  hidden: boolean;
+  dead: boolean;
+  marching: boolean;
+  off: number;
+  torch: boolean;
 }
 
 const STEP = 1 / 60;
@@ -64,6 +81,18 @@ export class Army implements Entity {
   private beatPose: { pose: string; start: number; prev: string; prevStart: number }[] = [];
   private readonly tilt: [number, number] = [0, 0];
   private torchSet = new Set<number>();
+  /** Combate: sustos (instantes) por soldado, disparos de arcabuz por soldado, tiros recebidos e mortes por tiro. */
+  private startles: number[][] = [];
+  private fire = new Map<number, ShotEvent[]>();
+  private hitsOn: ShotEvent[] = [];
+  private shotDeaths: { t: number; victim: number; death: DeathName }[] = [];
+  private muzzleLocal = new THREE.Vector3(0, 0.085, 0.98);
+  private args: (RigArgs | undefined)[] = [];
+  private readonly blood: Puffs;
+  private readonly dust: Puffs;
+  private readonly smoke: Puffs;
+  private readonly flash: Puffs;
+  private readonly flashLight = new THREE.PointLight('#ffc070', 0, 30, 1.4);
 
   private readonly m4 = new THREE.Matrix4();
   private readonly q = new THREE.Quaternion();
@@ -115,6 +144,7 @@ export class Army implements Entity {
       this.skinParts = body.parts.flatMap((p, i) => (p.role === 'skin' ? [i] : []));
       this.headLocal = body.face;
       this.weaponLocal = body.muzzle.clone().multiplyScalar(0.4);
+      this.muzzleLocal = body.muzzle.clone();
       const m = () => new THREE.Matrix4();
       this.soldiers.forEach(() => { this.headM.push(m()); this.weaponM.push(m()); this.torsoM.push(m()); this.handLM.push(m()); });
     } else if (def.unit === 'conquistador') {
@@ -178,6 +208,11 @@ export class Army implements Entity {
       this.arrows = this.instanced(arrowGeo(), ctx.mats.lambert({ color: '#2a2016' }), maxArrows * concurrent);
     }
     ctx.scene.add(this.light);
+    ctx.scene.add(this.flashLight);
+    this.blood = new Puffs(ctx.scene, ctx.mats, 'blood', '#4a0b08', 40);
+    this.dust = new Puffs(ctx.scene, ctx.mats, 'dust', '#7a6a4e', 48);
+    this.smoke = new Puffs(ctx.scene, ctx.mats, 'smoke', '#e6e4dc', 54);
+    this.flash = new Puffs(ctx.scene, ctx.mats, 'flash', '#ffd27a', 12);
 
     // Pré-calcula o deslocamento acumulado (integra as velocidades do roteiro).
     const steps = Math.ceil(ctx.tl.duration / STEP) + 2;
@@ -195,6 +230,38 @@ export class Army implements Entity {
       ? this.soldiers.map((_, i) => i) // guardas soltos: caem na ordem da lista
       : this.soldiers.map((_, i) => i).sort((a, b) => dirSign * (this.soldiers[b].z0 - this.soldiers[a].z0));
     this.byFront = [...order];
+    // Mortes por TIRO (agenda de combate): cada soldado cai quando a bala que o matou chega.
+    const agenda = combatAgenda(ctx.entities, ctx.tl);
+    const shotDead = new Set<number>();
+    for (const d of agenda.deaths.get(def.id) ?? []) {
+      const sd = this.soldiers[d.victim];
+      if (!sd || shotDead.has(d.victim)) continue;
+      shotDead.add(d.victim);
+      const dx = d.to[0] - d.from[0], dz = d.to[2] - d.from[2], L = Math.hypot(dx, dz) || 1;
+      sd.dieAt = d.t;
+      sd.shot = { death: d.death, side: d.side, dx: dx / L, dz: dz / L };
+      this.shotDeaths.push({ t: d.t, victim: d.victim, death: d.death });
+    }
+    this.hitsOn = agenda.hits.get(def.id) ?? [];
+    for (const e of agenda.byShooter.get(def.id) ?? []) {
+      if (!this.fire.has(e.member)) this.fire.set(e.member, []);
+      this.fire.get(e.member)!.push(e);
+    }
+    // Sustos: quem leva um tiro de raspão se encolhe; quem está perto de alguém que cai também.
+    this.startles = this.soldiers.map(() => []);
+    for (const h of this.hitsOn) if (!h.kill) this.startles[h.victim]?.push(h.hitAt);
+    for (const d of this.shotDeaths) {
+      const v = this.soldiers[d.victim];
+      this.soldiers.forEach((o, j) => {
+        if (j === d.victim) return;
+        const react = d.t + 0.3 + hash1(j * 3.3 + d.t) * 0.35;
+        if (o.dieAt <= react) return;
+        if (Math.hypot(o.x - v.x, o.z0 - v.z0) < 10) this.startles[j].push(react);
+      });
+    }
+    for (const l of this.startles) l.sort((a, b) => a - b);
+    // As mortes antigas (killsPerSec / kill) escolhem entre os que não foram baleados.
+    for (let k = order.length - 1; k >= 0; k--) if (shotDead.has(order[k])) order.splice(k, 1);
     // Momentos das mortes: taxa contínua (killsPerSec) + quantidades exatas por beat (kill: N).
     const deaths: number[] = [];
     let acc = 0;
@@ -209,6 +276,7 @@ export class Army implements Entity {
     deaths.sort((a, b) => a - b);
     deaths.forEach((t, idx) => {
       if (idx >= order.length) return;
+      if (this.soldiers[order[idx]].shot) return;
       // Formação: cai alguém aleatório entre os da frente. Guardas soltos: na ordem da lista.
       if (!def.spots) {
         const pick = idx + rng.int(Math.min(60, order.length - idx));
@@ -276,7 +344,9 @@ export class Army implements Entity {
       const sc = hidden ? 0 : 1;
       const tr = s.traits;
       if (this.rigged) {
-        this.updateRigged(f, i, s, z, y, s.yaw + turned + this.def.yaw, hidden, dead, marching, off, torchesOn && this.torchSet.has(i));
+        const args: RigArgs = { z, y, yaw: s.yaw + turned + this.def.yaw, hidden, dead, marching, off, torch: torchesOn && this.torchSet.has(i) };
+        this.args[i] = args;
+        this.updateRigged(f, i, s, args);
       } else {
         this.m4.compose(this.v, this.q, this.s.set(sc * tr.build, sc * tr.height, sc * tr.build));
         this.rootM[i].copy(this.m4);
@@ -329,7 +399,10 @@ export class Army implements Entity {
    * Soldado articulado: escolhe a pose (do beat, marcha, morte), resolve o esqueleto
    * e escreve a matriz de cada parte (raiz × osso).
    */
-  private updateRigged(f: Frame, i: number, s: Soldier, z: number, y: number, yaw: number, hidden: boolean, dead: boolean, marching: boolean, off: number, torch: boolean): void {
+  private updateRigged(f: Frame, i: number, s: Soldier, args: RigArgs, aim?: { yaw: number; pitch: number }): void {
+    const { y, yaw, hidden, dead, marching, off, torch } = args;
+    let { z } = args;
+    let x = s.x;
     const t = f.t;
     const tr = s.traits;
     if (hidden) {
@@ -340,23 +413,53 @@ export class Army implements Entity {
     const bp = this.beatPose[f.at.beat.index];
     const a = this.action(t);
     const stagger = (a.stagger ?? 1.2) * hash1(i * 1.7 + 3);
-    const side = hash1(i * 9.1) > 0.5 ? 1 : -1;
-    let mix: { from: string; to: string; k: number; tauFrom: number };
+    let mix: PoseMix;
     let tau: number;
+    let side = hash1(i * 9.1) > 0.5 ? 1 : -1;
+    let recoil = 0;
     if (dead) {
       // Morte variada (de costas, de joelhos, de lado), saindo da pose em que estava.
       tau = t - s.dieAt;
       const was = this.beatPose[this.ctx.tl.at(s.dieAt).beat.index];
-      mix = { from: was.pose, to: DEATHS[Math.floor(hash1(i * 4.3 + 1) * 3) % 3], k: Math.min(1, tau / 0.2), tauFrom: s.dieAt - was.start };
+      const name = s.shot?.death ?? DEATHS[Math.floor(hash1(i * 4.3 + 1) * 3) % 3];
+      mix = { from: was.pose, to: name, k: Math.min(1, tau / (s.shot ? 0.1 : 0.2)), tauFrom: s.dieAt - was.start };
+      if (s.shot) {
+        side = s.shot.side;
+        // Tranco na direção da bala: o corpo é empurrado para longe do atirador e então cai.
+        const jerk = 0.3 * (1 - Math.exp(-tau * 11));
+        x += s.shot.dx * jerk;
+        z += s.shot.dz * jerk;
+      }
     } else {
       tau = Math.max(0, t - bp.start - stagger);
       const k = Math.min(1, (t - bp.start) / 0.6);
       mix = { from: bp.prev, to: bp.pose, k: bp.prev === bp.pose ? 1 : k, tauFrom: Math.max(0, t - bp.prevStart - stagger) };
+      // Susto (alguém caiu perto, ou levou um tiro de raspão): encolhe, vira e ergue a arma; depois volta.
+      const st = this.startles[i];
+      if (st?.length) {
+        let s0 = -Infinity;
+        for (const v of st) if (v <= t) s0 = v;
+        const age = t - s0;
+        if (age < 2.4) {
+          mix = mix.k >= 1 ? { from: mix.to, to: 'startled', k: Math.min(1, age / 0.12, (2.4 - age) / 0.6), tauFrom: tau } : { ...mix, to: 'startled', k: Math.min(1, age / 0.12, (2.4 - age) / 0.6) };
+          tau = age;
+        }
+      }
+      // Arcabuzeiro: ergue e mira antes do tiro, coice, e a recarga lenta antes de poder atirar de novo.
+      const evs = this.fire.get(i);
+      if (evs) {
+        const sh = this.shooterMix(evs, t, bp.pose);
+        if (sh) {
+          mix = sh.mix;
+          tau = sh.tau;
+          recoil = sh.recoil;
+        }
+      }
     }
     const dist = Math.abs(dead ? this.offsetAt(s.dieAt) : off);
     const sv = solveMix(
       mix,
-      { t, ph: s.phase, dist, moving: marching && !dead, tau, w: ARQUEBUS, H: tr.head, side },
+      { t, ph: s.phase, dist, moving: marching && !dead, tau, w: ARQUEBUS, H: tr.head, side, recoil, aimYaw: aim?.yaw, aimPitch: aim?.pitch },
       this.solved,
       torch && !dead
         ? (p) => {
@@ -366,10 +469,10 @@ export class Army implements Entity {
         : undefined,
     );
     if (sv.lie > 0.01) {
-      const tl = terrainTilt(this.ctx.heightAt, s.x, z, yaw);
+      const tl = terrainTilt(this.ctx.heightAt, x, z, yaw);
       this.tilt[0] = tl[0]; this.tilt[1] = tl[1];
     } else { this.tilt[0] = 0; this.tilt[1] = 0; }
-    this.v.set(s.x, y, z);
+    this.v.set(x, x === s.x && z === args.z ? y : this.ctx.heightAt(x, z), z);
     personMatrix(this.rootM[i], this.v, yaw, this.tilt, sv.lie, this.s.set(tr.build, tr.height, tr.build));
     const W = this.rootM[i];
     this.headM[i].multiplyMatrices(W, sv.bones[B.head]);
@@ -381,6 +484,120 @@ export class Army implements Entity {
       this.m4.multiplyMatrices(W, sv.bones[this.partBone[k]]);
       this.parts[k].setMatrixAt(i, this.m4);
     }
+  }
+
+  /**
+   * Pose de um arcabuzeiro pelos disparos dele: ergue e mira (ARQ_RAISE s antes), tiro com coice forte,
+   * baixa a arma e faz a recarga lenta (vareta) — só depois pode mirar de novo. Fora disso: null (pose do beat).
+   */
+  private shooterMix(evs: ShotEvent[], t: number, beatPose: string): { mix: PoseMix; tau: number; recoil: number } | null {
+    const last = lastShotBefore(evs, t);
+    const next = evs.find((e) => e.t > t);
+    if (last) {
+      const age = t - last.t;
+      if (age < ARQ_RECOVER) return { mix: { from: 'aim', to: 'aim', k: 1, tauFrom: age }, tau: age, recoil: age < 0.4 ? (1 - age / 0.4) ** 2 : 0 };
+      const rt = age - ARQ_RECOVER;
+      if (rt < ARQ_RELOAD) return { mix: { from: 'aim', to: 'reload', k: Math.min(1, rt / 0.35), tauFrom: age }, tau: rt, recoil: 0 };
+      if (next && next.t - t < ARQ_RAISE + 0.6) return { mix: { from: 'reload', to: 'aim', k: Math.min(1, (rt - ARQ_RELOAD) / 0.6), tauFrom: rt }, tau: 0, recoil: 0 };
+      if (rt < ARQ_RELOAD + 0.6) return { mix: { from: 'reload', to: beatPose, k: (rt - ARQ_RELOAD) / 0.6, tauFrom: rt }, tau: rt, recoil: 0 };
+    }
+    if (next && next.t - t < ARQ_RAISE) {
+      const k = Math.min(1, Math.max(0, (ARQ_RAISE - (next.t - t)) / (ARQ_RAISE - 0.3)));
+      return { mix: { from: beatPose, to: 'aim', k, tauFrom: 0 }, tau: 0, recoil: 0 };
+    }
+    return null;
+  }
+
+  private readonly aimP = new THREE.Vector3();
+  private readonly inv = new THREE.Matrix4();
+  private readonly wm = new THREE.Matrix4();
+  private readonly mz = new THREE.Vector3();
+  private readonly dz = new THREE.Vector3();
+  private readonly up = new THREE.Vector3(0, 1, 0);
+
+  /**
+   * Depois que todas as entidades se posicionaram: arcabuzeiros apontam a arma para a âncora viva do alvo;
+   * clarão e fumaça no disparo; névoa de sangue onde a bala acerta; poeira quando o corpo bate no chão.
+   */
+  lateUpdate(f: Frame): void {
+    const t = f.t;
+    this.blood.begin();
+    this.dust.begin();
+    this.smoke.begin();
+    this.flash.begin();
+    this.flashLight.intensity = 0;
+    const visible = !this.action(t).hidden;
+    if (this.rigged && visible)
+      for (const [i, evs] of this.fire) {
+        const s = this.soldiers[i], args = this.args[i];
+        if (!s || !args || args.hidden || args.dead) continue;
+        // Mira (só enquanto ergue / segura a pontaria).
+        const last = lastShotBefore(evs, t);
+        const next = evs.find((e) => e.t > t);
+        const ev = last && t - last.t < ARQ_RECOVER ? last : next && next.t - t < ARQ_RAISE + 0.6 ? next : null;
+        if (ev) {
+          const P = this.aimP.copy(f.resolve(ev.aim));
+          let yaw = 0, pitch = 0;
+          for (let it = 0; it < 3; it++) {
+            this.updateRigged(f, i, s, args, { yaw, pitch });
+            if (it === 2) break;
+            this.inv.copy(this.rootM[i]).invert();
+            this.wm.multiplyMatrices(this.inv, this.weaponM[i]);
+            this.mz.copy(this.muzzleLocal).applyMatrix4(this.wm);
+            this.dz.setFromMatrixColumn(this.wm, 2).normalize();
+            const v = P.clone().applyMatrix4(this.inv).sub(this.mz);
+            yaw += wrap(Math.atan2(v.x, v.z) - Math.atan2(this.dz.x, this.dz.z));
+            pitch += Math.atan2(v.y, Math.hypot(v.x, v.z)) - Math.atan2(this.dz.y, Math.hypot(this.dz.x, this.dz.z));
+            yaw = Math.max(-1.1, Math.min(1.1, yaw));
+            pitch = Math.max(-0.8, Math.min(0.8, pitch));
+          }
+        }
+        // Clarão grande na boca do cano (2 quadros) + fumaça branca que fica pairando.
+        for (const e of evs) {
+          const age = t - e.t;
+          if (age < 0 || age > this.smoke.life) continue;
+          if (age < 1 / 15) {
+            this.mz.copy(this.muzzleLocal).applyMatrix4(this.weaponM[i]);
+            this.dz.set(0, 0, 1).transformDirection(this.weaponM[i]);
+            this.flash.emit(t, e.t, this.mz, this.dz, e.seed, 1.4);
+            this.flashLight.position.copy(this.mz);
+            this.flashLight.intensity = 18 + 20 * f.night;
+            f.shake += 0.05;
+          }
+          const dx = e.to[0] - e.from[0], dz = e.to[2] - e.from[2], L = Math.hypot(dx, dz) || 1;
+          this.dz.set(dx / L, 0.15, dz / L);
+          this.mz.setFromMatrixPosition(this.rootM[i]).addScaledVector(this.dz, 1.15);
+          this.mz.y += 1.45 * s.traits.height;
+          this.smoke.emit(t, e.t, this.mz, this.dz, e.seed);
+        }
+      }
+    if (this.rigged) for (const m of this.parts) m.instanceMatrix.needsUpdate = true;
+
+    if (visible) {
+      // Sangue discreto onde a bala acerta (na direção da bala).
+      for (const h of this.hitsOn) {
+        if (t < h.hitAt || t > h.hitAt + this.blood.life) continue;
+        const s = this.soldiers[h.victim];
+        if (!s) continue;
+        const z = s.z0 + this.offsetAt(h.hitAt);
+        this.mz.set(s.x, this.ctx.heightAt(s.x, z) + (typeof h.aim === 'string' && h.aim.endsWith('.head') ? 1.6 : 1.2) * s.traits.height, z);
+        this.dz.set(h.to[0] - h.from[0], (h.to[1] - h.from[1]) * 0.3, h.to[2] - h.from[2]).normalize();
+        this.blood.emit(t, h.hitAt, this.mz, this.dz, h.seed);
+      }
+      // Poeira quando o corpo bate no chão.
+      for (const d of this.shotDeaths) {
+        const t0 = d.t + DEATH_CONTACT[d.death];
+        if (t < t0 || t > t0 + this.dust.life) continue;
+        if (this.rigged) this.mz.setFromMatrixPosition(this.torsoM[d.victim]);
+        else this.mz.setFromMatrixPosition(this.rootM[d.victim]);
+        this.mz.y = this.ctx.heightAt(this.mz.x, this.mz.z) + 0.05;
+        this.dust.emit(t, t0, this.mz, this.up, d.victim * 7 + 1);
+      }
+    }
+    this.blood.end();
+    this.dust.end();
+    this.smoke.end();
+    this.flash.end();
   }
 
   /** Ondas de flechas em arco: sobem, caem no alvo e ficam cravadas um tempo. */
@@ -474,4 +691,12 @@ export class Army implements Entity {
   vars(): Record<string, number> {
     return { alive: this.alive, total: this.soldiers.length, dead: this.soldiers.length - this.alive };
   }
+}
+
+/** Ângulo em (-π, π]. */
+function wrap(a: number): number {
+  a %= Math.PI * 2;
+  if (a > Math.PI) a -= Math.PI * 2;
+  if (a < -Math.PI) a += Math.PI * 2;
+  return a;
 }

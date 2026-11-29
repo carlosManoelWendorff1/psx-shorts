@@ -162,6 +162,26 @@ actions: {
 - Portugueses (`unit: 'conquistador'`) são articulados por padrão (`rigged: false` volta ao modelo rígido). Mortes variam sozinhas; `stagger` desencontra recargas.
 - Conferir: `npm run render -- teste-poses` (um close por pose, passadas, portugueses e bichos).
 
+## Combate (tiro mirado)
+
+`src/engine/combat.ts` monta, a partir do roteiro, uma **agenda de disparos** pura e determinística: cada tiro é um evento
+(`t`, atirador, alvo, acerta?, mata?, `hitAt`). O vídeo (mira, coice, clarão, bala, queda) e o áudio (um som por disparo, a queda
+de cada corpo) leem os mesmos eventos.
+
+```ts
+selva: { pose: 'proneAim', firing: true, silent: true, target: 'guardas.u0.head', shooters: [2], delay: 2 }  // esse guarda cai
+selva: { engage: 'patrulha', kills: 8, cadence: 1.6 }                                                      // um a um, o mais perto primeiro
+pt:    { firing: true, target: 'selva.m1', shooters: [1] }   // arcabuz: ergue, atira (clarão + fumaça), recarga lenta (~1 tiro/min)
+```
+
+- A arma gira para o alvo (`aimYaw`/`aimPitch`; o corpo acompanha se o alvo sai do arco) e troca de alvo depois de cada abate.
+- A bala sai da boca do cano **ao longo do cano** (risco curto; com supressor, mais apagado). Clarão e coice só no disparo.
+- O alvo cai com 1 tiro (às vezes 2–3, fixo por soldado); antes do fatal, tiros de raspão (susto) ou que erram (poeira).
+- Reação: tranco na direção da bala, morte pela direção do tiro (de frente → de costas; por trás → de joelhos; de lado → de lado),
+  solta a arma, sangue discreto e poeira na queda; quem está perto se assusta (`startled`).
+- Sem essas ordens, `firing`/`rate`/`spread` + `killsPerSec`/`kill` continuam como antes (rajada antiga).
+- Conferir: `npm run render -- teste-combate`; listar a agenda: `npx tsx scripts/combat-dump.ts <episodio>`.
+
 ## Terreno: buracos e interação com o ambiente
 
 - **Buracos de verdade** (`src/engine/env/terrain.ts`): covas de armadilha, buraco da fogueira dakota e crateras usam o mesmo sistema.

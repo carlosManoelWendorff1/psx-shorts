@@ -6,7 +6,7 @@ import { Rng } from '../engine/rng';
 
 export { SR, type Buf } from './dsp';
 import { buf, highpass, lowpass, SR, TAU, type Buf } from './dsp';
-import { armorClatter, armorJingle, bodyFall, brush, crawlRustle, footstep, leaves, shovel, suppressedShot, trapSpring } from './foley';
+import { armorClatter, armorJingle, arquebusShot, bodyFall, brush, crawlRustle, footstep, leaves, ramrodTap, shovel, suppressedShot, trapSpring } from './foley';
 
 /** Tiro de fuzil. `heavy` = canhão/metralhadora pesada. */
 export function shot(seed: number, heavy = false): Buf {
@@ -204,5 +204,7 @@ export const FOLEY_SOUNDS = {
   bodyfall: (s: number) => bodyFall(s),
   armor: armorClatter,
   jingle: armorJingle,
+  arquebus: arquebusShot,
+  ramrod: ramrodTap,
 } as const;
 

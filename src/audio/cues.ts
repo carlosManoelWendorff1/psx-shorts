@@ -10,6 +10,7 @@ import {
   VehicleAction,
   volleyTimes,
 } from '../engine/actions';
+import { ARQ_RECOVER, combatAgenda, DEATH_CONTACT } from '../engine/combat';
 import { hash1 } from '../engine/rng';
 import { easings, type Timeline } from '../engine/timeline';
 
@@ -29,7 +30,9 @@ export type CueSound =
   | 'trap'
   | 'bodyfall'
   | 'armor'
-  | 'jingle';
+  | 'jingle'
+  | 'arquebus'
+  | 'ramrod';
 
 export interface Cue {
   t: number;
@@ -189,7 +192,43 @@ export function buildCues(ep: Episode, tl: Timeline): Cue[] {
         for (let t = a, k = 0; t < b; t += 1.4, k++) cues.push({ t, sound: 'shovel', gain: 0.3, seed: k % 8 });
     }
   }
+  cues.push(...combatCues(ep, tl));
   return cues.sort((a, b) => a.t - b.t);
+}
+
+/**
+ * Tiro mirado: exatamente UM som por disparo da agenda de combate (supressor, fuzil ou arcabuz, com as
+ * socadas da vareta na recarga) e a queda de cada corpo quando ele toca o chão (mesma morte do vídeo).
+ */
+function combatCues(ep: Episode, tl: Timeline): Cue[] {
+  const out: Cue[] = [];
+  const ag = combatAgenda(ep.entities, tl);
+  for (const s of ag.shots) {
+    const def = ep.entities.find((e) => e.id === s.shooter);
+    let pan = 0;
+    if (def?.kind === 'squad') {
+      const spread = Math.max(1, ...def.members.map((m) => Math.abs(m[0])));
+      pan = (def.members[s.member][0] / spread) * 0.45;
+    }
+    if (s.weapon === 'arquebus') {
+      out.push({ t: s.t, sound: 'arquebus', gain: 0.95, seed: s.seed % 6, pan });
+      // Recarga (clipe `reload`): três socadas da vareta.
+      for (const [k, at] of [3.35, 3.85, 4.35].entries()) out.push({ t: s.t + ARQ_RECOVER + at, sound: 'ramrod', gain: 0.1, seed: (s.seed + k) % 6, pan });
+    } else if (s.silent) out.push({ t: s.t, sound: 'suppressed', gain: 0.45 + hash1(s.seed) * 0.1, seed: s.seed % 12, pan });
+    else out.push({ t: s.t, sound: 'shot', gain: 0.55 + hash1(s.seed) * 0.2, seed: s.seed % 16, pan });
+  }
+  for (const [army, deaths] of ag.deaths) {
+    const def = ep.entities.find((e) => e.id === army);
+    deaths.forEach((d, j) => {
+      if (ArmyAction.parse(tl.action(army, d.t)).hidden) return;
+      const pan = (hash1(d.victim * 3.1 + 1) - 0.5) * 0.6;
+      if (d.death === 'deathKnees') out.push({ t: d.t + 0.45, sound: 'bodyfall', gain: 0.35, seed: (j + 5) % 10, pan });
+      const t = d.t + DEATH_CONTACT[d.death];
+      out.push({ t, sound: 'bodyfall', gain: 0.75, seed: j % 10, pan });
+      if (def?.kind === 'army' && def.unit === 'conquistador') out.push({ t: t + 0.03, sound: 'armor', gain: 0.3, seed: j % 8, pan });
+    });
+  }
+  return out;
 }
 
 /** Alguém de algum esquadrão está na pose `dig` no instante t? */

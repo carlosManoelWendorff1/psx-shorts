@@ -1,5 +1,5 @@
 import type * as THREE from 'three';
-import type { Target } from '../../episodes/schema';
+import type { EntityDef, Target } from '../../episodes/schema';
 import type { Env } from '../env/Env';
 import type { Terrain } from '../env/terrain';
 import type { PsxMaterials } from '../psx/materials';
@@ -27,6 +27,8 @@ export interface BuildCtx {
   terrain: Terrain;
   /** Interação com o ambiente: mato, poeira, água (`env.actor`, `env.disturb`, `env.splash`). Ver env/Env.ts. */
   env: Env;
+  /** Todas as entidades do episódio (a agenda de combate cruza atiradores e alvos). */
+  entities: EntityDef[];
 }
 
 /**
@@ -36,6 +38,11 @@ export interface BuildCtx {
 export interface Entity {
   readonly id: string;
   update(f: Frame): void;
+  /**
+   * Segunda passada, depois que TODAS as entidades já se posicionaram no instante t:
+   * mira (aponta a arma para a âncora viva do alvo) e balas saindo do cano.
+   */
+  lateUpdate?(f: Frame): void;
   /** Pontos nomeados para câmera e mira, ex.: "front". '' = ponto padrão. */
   anchor?(name: string, f: Frame): THREE.Vector3 | undefined;
   /** Variáveis para o HUD, acessadas como {id.nome}. */
