@@ -23,6 +23,8 @@ export interface StudioApi {
   checkAnchors(t: number, targets: string[]): { target: string; error: string }[];
   /** QA: mosaico PNG (data URL). */
   contactSheet(cells: SheetCell[], opts: { tileW: number; cols: number }): Promise<string>;
+  /** Depuração: câmera no instante t (posição, direção, fov, plano de corte). */
+  camera(t: number): ReturnType<Engine['debugCamera']>;
 }
 
 declare global {
@@ -66,6 +68,7 @@ if (params.has('render')) {
     duration: engine.duration,
     frames: Math.ceil(engine.duration * episode.fps),
     anchor: (name: string, t: number) => engine.debugAnchor(name, t),
+    camera: (t: number) => engine.debugCamera(t),
     renderFrame(i, quality = 0.92) {
       engine.renderAt(i / episode.fps);
       return canvas.toDataURL('image/jpeg', quality);

@@ -30,6 +30,7 @@ export class PsxPost {
         uTime: { value: 0 },
         uDesat: { value: 0 },
         uNV: { value: 0 },
+        uExposure: { value: 1 },
       },
       vertexShader: /* glsl */ `
         varying vec2 vUv;
@@ -37,7 +38,7 @@ export class PsxPost {
       fragmentShader: /* glsl */ `
         uniform sampler2D tDiffuse;
         uniform vec2 uLowRes;
-        uniform float uLevels, uDither, uGrain, uChroma, uVignette, uTime, uDesat, uNV;
+        uniform float uLevels, uDither, uGrain, uChroma, uVignette, uTime, uDesat, uNV, uExposure;
         varying vec2 vUv;
 
         float bayer(vec2 p) {
@@ -56,6 +57,9 @@ export class PsxPost {
             texture2D(tDiffuse, uv + vec2(off, 0.0)).r,
             texture2D(tDiffuse, uv).g,
             texture2D(tDiffuse, uv - vec2(off, 0.0)).b);
+          // Exposição em luz linear; acima de 1, um "ombro" suave evita estourar os claros (fogo, tochas).
+          c *= uExposure;
+          if (uExposure > 1.0) c = c / (1.0 + max(c - 0.8, 0.0) * 0.6);
           c = pow(max(c, 0.0), vec3(1.0 / 2.2));
           c = mix(c, vec3(dot(c, vec3(0.299, 0.587, 0.114))), uDesat);
           // Visão noturna: luminância amplificada em verde fósforo + linhas.
@@ -75,8 +79,10 @@ export class PsxPost {
     this.quadScene.add(new THREE.Mesh(new THREE.PlaneGeometry(2, 2), this.mat));
   }
 
-  render(renderer: THREE.WebGLRenderer, scene: THREE.Scene, camera: THREE.Camera, t: number, desat = 0, nv = 0): void {
+  /** `exposure`: multiplicador de luz (1 = normal), aplicado antes da redução de cor do PS1. */
+  render(renderer: THREE.WebGLRenderer, scene: THREE.Scene, camera: THREE.Camera, t: number, desat = 0, nv = 0, exposure = 1): void {
     this.mat.uniforms.uTime.value = t;
+    this.mat.uniforms.uExposure.value = exposure;
     this.mat.uniforms.uDesat.value = desat;
     this.mat.uniforms.uNV.value = nv;
     renderer.setRenderTarget(this.rt);

@@ -62,7 +62,7 @@ export class Timeline {
     return this.carry(t, (b) => b.stats[name], (k) => k);
   }
 
-  env(name: 'night' | 'fog' | 'music' | 'ash' | 'desat' | 'nv', t: number, fallback: number): number {
+  env(name: 'night' | 'fog' | 'music' | 'ash' | 'desat' | 'nv' | 'exposure' | 'moon', t: number, fallback: number): number {
     return this.carry(t, (b) => b.env[name], easings.inOut) ?? fallback;
   }
 
