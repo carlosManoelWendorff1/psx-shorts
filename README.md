@@ -33,8 +33,23 @@ npm test
 
 ## Áudio sem arquivos
 
-Todos os efeitos e a trilha são **sintetizados em código** (`src/audio/synth.ts`): tiros, canhão, explosões, chuva de flechas, trompa de guerra, portal, rádio, riser, boom, tropel de cavalos, vento e trilha sombria com tambores que sobem com `env.music`.
-Tiros, flechas e explosões saem automaticamente das ações do roteiro, usando as **mesmas agendas** do vídeo (`src/engine/actions.ts`). Por isso caem sincronizados com a imagem.
+Todos os efeitos, o ambiente e a trilha são **sintetizados em código** (sem samples, sem licença):
+
+- **Efeitos** (`synth.ts`): tiros, canhão, explosões, flechas, trompa, portal, rádio, riser, boom, tropel.
+- **Foley automático** (`foley.ts` + `cues.ts`): passos (andar/correr, bota de conquistador), rastejar, mato roçando,
+  pá cavando (no ritmo da pose `dig`), galhos cobrindo a armadilha, armadilha cedendo + queda, corpo caindo
+  (+ armadura), tiro com supressor ("pft" + ferrolho), fogueira acesa (`lit`). Tudo sai das ações do roteiro,
+  usando as **mesmas agendas** do vídeo (`src/engine/actions.ts`), então cai sincronizado com a imagem.
+- **Ambiente** (`ambience.ts`): `audio.ambience: 'jungle' | 'town' | 'field' | 'none'` (padrão: selva se as árvores
+  forem `jungle`, cidade se houver `town`, senão campo). Selva = cigarras, pássaros, araras, bugios; à noite grilos e
+  sapos. Chuva fina (`audio.rain` ou `beat.ambience.rain`) e rio (automático pela distância da câmera ao `world.river`,
+  ou `beat.ambience.river`). `beat.ambience.level` abaixa/zera o ambiente num beat.
+- **Trilha** (`music.ts`): seções `calm | tension | action | epic | sad` escolhidas pelo `mood` + `env.music`
+  (ou fixas com `beat.score`), com transições (swell antes de subir, pancada no corte, cauda ao descer), motivo
+  variado por frase e padrões de percussão por compasso.
+- **Mix** (`scripts/audio.ts`): a voz é a referência; efeitos, ambiente e música ficam a distâncias fixas abaixo dela
+  e baixam durante a fala (ducking). Saída estéreo normalizada para **−14 LUFS** (EBU R128, `loudness.ts`) com
+  limitador de pico verdadeiro (−1 dBTP, com folga para o AAC). O comando imprime a margem voz × camadas por beat.
 
 ## Estrutura
 
@@ -52,7 +67,7 @@ src/
     entities/              Army (infantaria/cavalaria/arqueiros), Squad, Vehicle (jipe/blindado),
                            Portal, Impacts (morteiro), Tactics (mapa tático no chão), Tracers
     psx/                   vértices tremendo, textura afim, cor 15 bits, dithering, texturas procedurais
-  audio/                   synth.ts (sons), cues.ts (o que toca e quando)
+  audio/                   synth.ts (sons), foley.ts, ambience.ts, music.ts, loudness.ts (R128), cues.ts (o que toca e quando)
   ui/player.ts             player de desenvolvimento
 scripts/                   voice.ts, audio.ts, render.ts, make.ts
 ```

@@ -179,3 +179,63 @@ export const FaunaAction = z.object({
   /** Espécies visíveis neste beat. Padrão: todas, e a onça só à noite. */
   show: z.array(z.string()).optional(),
 });
+
+// ---------- agendas puras para o áudio (foley) ----------
+
+export interface SquadBeatPlan {
+  beat: number;
+  /** Deslocamento [dx, dz] do grupo neste beat. */
+  move: [number, number];
+  /** Pose de cada membro neste beat (mesma regra do `Squad`: herda, `poses` > `pose` > mira se atirando). */
+  poses: string[];
+  /** O grupo está se deslocando (move ou advance variável). */
+  moving: boolean;
+  hidden: boolean;
+}
+
+/** Plano beat a beat de um esquadrão (poses e movimento), igual ao que o `Squad` monta para o vídeo. */
+export function squadPlan(tl: Timeline, id: string, members: number, defaultHidden = false): SquadBeatPlan[] {
+  let poses: string[] = new Array(members).fill('idle');
+  const aimFrom = (p: string) => (/prone|crawl/i.test(p) ? 'proneAim' : /crouch|binoculars|dig|sit/i.test(p) ? 'crouchAim' : 'aim');
+  const out: SquadBeatPlan[] = [];
+  for (const b of tl.beats) {
+    const a = SquadAction.parse(b.actions[id] ?? {});
+    poses = poses.map((p, i) => a.poses?.[i] ?? a.pose ?? (a.firing ? aimFrom(p) : p));
+    const move: [number, number] = [a.move?.[0] ?? 0, a.move?.[1] ?? 0];
+    const moving = move[0] * move[0] + move[1] * move[1] > 0.01 || typeof a.advance !== 'number';
+    out.push({ beat: b.index, move, poses, moving, hidden: a.hidden ?? defaultHidden });
+  }
+  return out;
+}
+
+/** Passo de simulação das mortes do `Army` (1/60 s). */
+export const ARMY_STEP = 1 / 60;
+
+/**
+ * Momentos (precisão de ±1/120 s) em que soldados de um exército caem: taxa contínua (`killsPerSec`)
+ * + quantidades exatas (`kill: N`), limitado a `capacity` soldados. Mesma regra do `Army`.
+ */
+export function deathTimes(tl: Timeline, id: string, capacity: number): number[] {
+  const deaths: number[] = [];
+  const steps = Math.ceil(tl.duration / ARMY_STEP) + 2;
+  let acc = 0;
+  let cached = -1;
+  let rate = 0;
+  for (let i = 0; i < steps; i++) {
+    const { beat } = tl.at(i * ARMY_STEP);
+    if (beat.index !== cached) {
+      cached = beat.index;
+      rate = ArmyAction.parse(beat.actions[id] ?? {}).killsPerSec;
+    }
+    acc += rate * ARMY_STEP;
+    while (acc >= 1) {
+      deaths.push(i * ARMY_STEP + ARMY_STEP / 2);
+      acc -= 1;
+    }
+  }
+  for (const b of tl.beats) {
+    const n = ArmyAction.parse(b.actions[id] ?? {}).kill ?? 0;
+    for (let j = 0; j < n; j++) deaths.push(b.start + b.duration * (0.45 + (0.4 * (j + 0.5)) / n));
+  }
+  return deaths.sort((a, b) => a - b).slice(0, capacity);
+}
