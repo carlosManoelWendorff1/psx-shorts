@@ -554,6 +554,83 @@ export const POSE_LIB: Record<string, PoseFn> = {
     p.head = [0.05, 0.3, 0];
     return p;
   },
+  /** Rendição: arma largada no chão à frente, mãos para cima, cabeça baixa. */
+  surrender: (c) => {
+    const p = base(c);
+    p.weapon = { f: 'root', p: [0.25, 0.05, 0.75], r: [0, 0.4, PI / 2] };
+    p.show.ramrod = 0;
+    const s = Math.sin((c.t + c.ph) * 2.2) * 0.03;
+    p.handR = at('torso', [0.42, 1.38 + s, 0.12], [1, 0, -0.3]);
+    p.handL = at('torso', [-0.42, 1.38 - s, 0.12], [-1, 0, -0.3]);
+    p.head = [0.3, 0, 0];
+    p.torso = [0.06, 0, 0];
+    return p;
+  },
+  /** Grito de guerra: arma erguida acima da cabeça com as duas mãos, pulando. */
+  cheer: (c) => {
+    const p = base(c);
+    const u = frac((c.t + c.ph) * 1.4);
+    const up = Math.sin(u * PI);
+    p.weapon = { f: 'torso', p: [-0.1, 1.25 + up * 0.12, 0.1], r: [0, PI / 2, 0] };
+    p.handR = gripR([1, 0, -0.3]);
+    p.handL = gripL(c, [-1, 0, -0.3]);
+    p.head = [-0.35, 0, 0];
+    p.shift = [0, up * 0.08, 0];
+    return p;
+  },
+  /** Remando sentado no bote: puxa o remo (mãos à frente → peito), tronco vai e volta. */
+  row: (c) => {
+    const p = slung(base(c), c);
+    p.legL = [-1.6, 0.2, 1.2];
+    p.legR = [-1.6, -0.2, 1.2];
+    p.shift = [0, -0.42, 0];
+    const u = frac((c.t + c.ph * 0.2) / 2.2);
+    const k = u < 0.55 ? smooth(u / 0.55) : 1 - smooth((u - 0.55) / 0.45);
+    p.torso = [lerp(0.55, -0.15, k), 0, 0];
+    p.handR = at('torso', [0.3, lerp(0.75, 0.45, k), lerp(0.75, 0.3, k)], [1, -0.4, -0.6]);
+    p.handL = at('torso', [-0.3, lerp(0.75, 0.45, k), lerp(0.75, 0.3, k)], [-1, -0.4, -0.6]);
+    return p;
+  },
+  /** Nado de combate: deitado na água, braçada lateral discreta e pernada; arma nas costas. */
+  swim: (c) => {
+    const p = slung(lying(base(c), 0.3), c);
+    p.shift = [0, -(DIM.hipY - 0.05), 0];
+    const u = frac((c.t + c.ph) / 1.8);
+    const a = Math.sin(u * 2 * PI);
+    p.handR = at('torso', [0.35 + Math.max(0, a) * 0.2, 0.6 + a * 0.35, 0.45], [1, 0, -0.5]);
+    p.handL = at('torso', [-0.35 - Math.max(0, -a) * 0.2, 0.6 - a * 0.35, 0.45], [-1, 0, -0.5]);
+    const kick = Math.sin((c.t + c.ph) * 7) * 0.22;
+    p.legL = [0.05 + kick, 0.1, 0.2];
+    p.legR = [0.05 - kick, -0.1, 0.2];
+    p.head = [-1.25, 0, 0];
+    return p;
+  },
+  /** Escalando (casco, muro): de frente para a parede, mãos alternando acima da cabeça e pés subindo. */
+  climb: (c) => {
+    const p = slung(base(c), c);
+    const u = frac((c.t + c.ph) / 1.6);
+    const s = Math.sin(u * 2 * PI);
+    p.handR = at('torso', [0.3, 1.2 + s * 0.22, 0.3], [1, -0.3, -0.6]);
+    p.handL = at('torso', [-0.3, 1.2 - s * 0.22, 0.3], [-1, -0.3, -0.6]);
+    p.legL = [-0.9 - Math.max(0, s) * 0.5, 0.12, 1.2 + Math.max(0, s) * 0.5];
+    p.legR = [-0.9 - Math.max(0, -s) * 0.5, -0.12, 1.2 + Math.max(0, -s) * 0.5];
+    p.torso = [0.12, 0, 0];
+    p.head = [-0.35, 0, 0];
+    return p;
+  },
+  /** Pilha de entrada tática: joelhos dobrados, tronco à frente, fuzil no ombro apontado baixo. */
+  stack: (c) => {
+    const p = base(c);
+    p.legL = [-0.45, 0.12, 0.7];
+    p.legR = [-0.2, -0.1, 0.6];
+    p.shift = [0, -0.14, 0];
+    p.torso = [0.32, 0.38 + (c.aimYaw ?? 0) * 0.6, 0];
+    p.head = [-0.15, -0.38, 0.06];
+    p.weapon = shouldered({ ...c, aimPitch: (c.aimPitch ?? 0) - 0.25 }, 0.6);
+    p.handR = gripR([1, -0.4, -0.3]);
+    p.handL = gripL(c, [-0.2, -1, 0]);
+    return p;
+  },
   startled,
   reload: (c) => (c.w.kind === 'arquebus' ? reloadArquebus(c) : reloadRifle(c)),
   deathBack: death('back'),

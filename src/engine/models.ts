@@ -96,6 +96,9 @@ export interface FaceRoles {
   hair?: number;
   beard?: number;
   mustache?: number;
+  bandana?: number;
+  patch?: number;
+  earring?: number;
 }
 
 export interface UnitModel {
@@ -183,7 +186,7 @@ function facePaintTex(skin: string) {
  * capacete (ou chapéu de selva), pintura facial, barba e bigode.
  */
 export function modernSoldier(m: PsxMaterials, camo: string, traits?: Traits): { group: THREE.Group; muzzle: THREE.Vector3; head: THREE.Vector3; weapon: THREE.Vector3 } {
-  const tr: Traits = traits ?? { height: 1, build: 1, head: 1, skin: '#b08566', hair: '#1c140d', beard: false, mustache: false, facePaint: false, helmet: true };
+  const tr: Traits = traits ?? { height: 1, build: 1, head: 1, skin: '#b08566', hair: '#1c140d', beard: false, mustache: false, facePaint: false, helmet: true, patch: false, earring: false };
   const H = tr.head;
   const hy = 1.64 + 0.18 * H;
   const camoMat = m.lambert({ map: tex.camo(camo) });

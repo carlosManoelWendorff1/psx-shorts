@@ -7,7 +7,7 @@ import { Puffs } from './Puffs';
 import { archerParts, arrowGeo, bannerPart, box, cavalryParts, conquistadorModel, cyl, knightParts, merge, type FaceRoles, type Part } from '../models';
 import { rollTraits, type Traits } from '../traits';
 import { personMatrix, solveMix, terrainTilt } from '../anim/animator';
-import { conquistadorBody, type Role } from '../anim/bodies';
+import { conquistadorBody, pirateBody, type Role } from '../anim/bodies';
 import { ARQUEBUS, DEATHS } from '../anim/poses';
 import { B, newSolved, type Solved } from '../anim/skeleton';
 import { hash1, hashString, Rng } from '../rng';
@@ -133,14 +133,14 @@ export class Army implements Entity {
         });
 
     let parts: Part[];
-    this.rigged = def.unit === 'conquistador' && def.rigged !== false;
+    this.rigged = (def.unit === 'conquistador' || def.unit === 'pirate') && def.rigged !== false;
     if (this.rigged) {
       // Português articulado: uma InstancedMesh por parte, cada uma presa a um osso.
-      const body = conquistadorBody(ctx.mats, def, def.look.head);
+      const body = def.unit === 'pirate' ? pirateBody(ctx.mats, def, def.look.head) : conquistadorBody(ctx.mats, def, def.look.head);
       parts = body.parts.map((p) => ({ geo: p.geo, mat: p.mat }));
       this.partBone = body.parts.map((p) => p.bone);
       const idx = (r: Role) => { const i = body.parts.findIndex((p) => p.role === r); return i < 0 ? undefined : i; };
-      this.roles = { skin: idx('skin')!, helmet: idx('helmet'), hair: idx('hair'), beard: idx('beard'), mustache: idx('mustache') };
+      this.roles = { skin: idx('skin')!, helmet: idx('helmet'), hair: idx('hair'), beard: idx('beard'), mustache: idx('mustache'), bandana: idx('bandana'), patch: idx('patch'), earring: idx('earring') };
       this.skinParts = body.parts.flatMap((p, i) => (p.role === 'skin' ? [i] : []));
       this.headLocal = body.face;
       this.weaponLocal = body.muzzle.clone().multiplyScalar(0.4);
@@ -168,9 +168,12 @@ export class Army implements Entity {
         for (const k of this.skinParts.length ? this.skinParts : [r.skin]) this.parts[k].setColorAt(i, col.set(t.skin));
         for (const k of [r.hair, r.beard, r.mustache]) if (k !== undefined) this.parts[k].setColorAt(i, col.set(t.hair));
         if (r.helmet !== undefined) this.partMask[r.helmet][i] = t.helmet ? 1 : 0;
-        if (r.hair !== undefined) this.partMask[r.hair][i] = t.helmet ? 0 : 1;
+        if (r.hair !== undefined) this.partMask[r.hair][i] = t.helmet && r.bandana === undefined ? 0 : 1;
         if (r.beard !== undefined) this.partMask[r.beard][i] = t.beard ? 1 : 0;
         if (r.mustache !== undefined) this.partMask[r.mustache][i] = t.mustache || t.beard ? 1 : 0;
+        if (r.bandana !== undefined) this.partMask[r.bandana][i] = t.helmet ? 0 : 1;
+        if (r.patch !== undefined) this.partMask[r.patch][i] = t.patch ? 1 : 0;
+        if (r.earring !== undefined) this.partMask[r.earring][i] = t.earring ? 1 : 0;
       });
     }
 

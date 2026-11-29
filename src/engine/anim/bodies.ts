@@ -10,7 +10,7 @@ import { B, DIM } from './skeleton';
  * braço/antebraço/coxa/canela pendem para -y a partir da junta; a mão tem a palma na origem;
  * a arma tem o punho na origem e o cano em +z.
  */
-export type Role = 'skin' | 'hair' | 'beard' | 'mustache' | 'helmet';
+export type Role = 'skin' | 'hair' | 'beard' | 'mustache' | 'helmet' | 'bandana' | 'patch' | 'earring';
 
 export interface BodyPart {
   bone: number;
@@ -75,18 +75,26 @@ function limbs(sleeve: THREE.Material, skin: THREE.Material, thighMat: THREE.Mat
   ];
 }
 
-/** Soldado moderno (selva), com os traços de uma pessoa. */
-export function soldierBody(m: PsxMaterials, camo: string, tr: Traits): Body {
+export type Kit = 'selva' | 'tatico';
+
+/**
+ * Soldado moderno com os traços de uma pessoa.
+ * `selva`: camuflado, chapéu ou capacete, mochila. `tatico`: farda preta, colete de placas, luvas,
+ * capacete com visão noturna e fuzil com supressor e luneta (operações especiais, sem insígnias).
+ */
+export function soldierBody(m: PsxMaterials, camo: string, tr: Traits, kit: Kit = 'selva'): Body {
   const H = tr.head;
-  const camoMat = m.lambert({ map: tex.camo(camo) });
+  const tatico = kit === 'tatico';
+  const camoMat = tatico ? m.lambert({ map: tex.hood('#202126') }) : m.lambert({ map: tex.camo(camo) });
   const dark = m.lambert({ map: tex.dark() });
-  const strap = m.lambert({ color: '#2a2a1e' });
-  const vest = m.lambert({ color: '#3a3d27' });
+  const strap = m.lambert({ color: tatico ? '#121214' : '#2a2a1e' });
+  const vest = m.lambert({ color: tatico ? '#16171a' : '#3a3d27' });
   const skin = m.lambert({ color: tr.skin });
+  const hands = tatico ? m.lambert({ color: '#1a1a1c' }) : skin;
   const hairMat = m.lambert({ color: tr.hair });
   const hy = 0.2 * H, faceZ = 0.18 * H;
   const parts: BodyPart[] = [
-    ...limbs(camoMat, skin, camoMat, camoMat, dark, false, {
+    ...limbs(camoMat, hands, camoMat, camoMat, dark, false, {
       extra: [
         { bone: B.thighL, geo: box(0.28, 0.1, 0.07, 0, -DIM.thigh + 0.02, 0.15), mat: strap }, // joelheira
         { bone: B.thighR, geo: box(0.28, 0.1, 0.07, 0, -DIM.thigh + 0.02, 0.15), mat: strap },
@@ -96,7 +104,9 @@ export function soldierBody(m: PsxMaterials, camo: string, tr: Traits): Body {
     { bone: B.torso, geo: box(0.64, 0.8, 0.38, 0, 0.42, 0), mat: camoMat },
     { bone: B.torso, geo: box(0.7, 0.48, 0.44, 0, 0.54, 0), mat: vest },
     { bone: B.torso, geo: merge([box(0.68, 0.08, 0.42, 0, 0.08, 0), box(0.14, 0.14, 0.1, -0.2, 0.12, 0.23), box(0.14, 0.14, 0.1, 0.2, 0.12, 0.23), box(0.12, 0.16, 0.1, 0.08, 0.52, 0.24), box(0.12, 0.16, 0.1, -0.08, 0.52, 0.24)]), mat: strap }, // cinto + bolsas
-    { bone: B.torso, geo: merge([box(0.5, 0.55, 0.26, 0, 0.52, -0.33), box(0.52, 0.12, 0.28, 0, 0.84, -0.33)]), mat: camoMat }, // mochila
+    tatico
+      ? { bone: B.torso, geo: merge([box(0.36, 0.42, 0.14, 0, 0.56, -0.29), box(0.04, 0.3, 0.04, 0.12, 0.86, -0.27)]), mat: vest } // bolsa de hidratação + antena do rádio
+      : { bone: B.torso, geo: merge([box(0.5, 0.55, 0.26, 0, 0.52, -0.33), box(0.52, 0.12, 0.28, 0, 0.84, -0.33)]), mat: camoMat }, // mochila
     { bone: B.torso, geo: box(0.06, 0.62, 0.03).rotateZ(-0.6).translate(0.02, 0.55, -0.475), mat: strap }, // bandoleira nas costas
     // Cabeça
     { bone: B.head, geo: merge([box(0.36 * H, 0.4 * H, 0.36 * H, 0, hy, 0), box(0.06 * H, 0.1 * H, 0.06 * H, -0.19 * H, hy, 0), box(0.06 * H, 0.1 * H, 0.06 * H, 0.19 * H, hy, 0)]), mat: tr.facePaint ? m.lambert({ map: facePaintTex(tr.skin) }) : skin },
@@ -105,7 +115,14 @@ export function soldierBody(m: PsxMaterials, camo: string, tr: Traits): Body {
     { bone: B.head, geo: box(0.2, 0.12, 0.2, 0, -0.02, 0), mat: skin }, // pescoço
     ...eyeParts(m, H, hy + 0.05 * H, faceZ + 0.005),
   ];
-  if (tr.helmet) parts.push({ bone: B.head, geo: merge([box(0.48 * H, 0.22 * H, 0.5 * H, 0, hy + 0.24 * H, 0), box(0.5 * H, 0.04, 0.54 * H, 0, hy + 0.14 * H, 0)]), mat: m.lambert({ map: tex.camo('#565a35', 21) }) });
+  if (tatico) {
+    // Colete de placas: placa frontal com porta-carregadores e rádio no ombro.
+    parts.push({ bone: B.torso, geo: merge([box(0.66, 0.5, 0.08, 0, 0.56, 0.24), box(0.15, 0.2, 0.1, -0.18, 0.4, 0.3), box(0.15, 0.2, 0.1, 0, 0.4, 0.3), box(0.15, 0.2, 0.1, 0.18, 0.4, 0.3), box(0.1, 0.18, 0.08, 0.27, 0.74, 0.26)]), mat: vest });
+    // Capacete balístico de corte alto + suporte e binocular de visão noturna levantado.
+    parts.push({ bone: B.head, geo: merge([box(0.46 * H, 0.2 * H, 0.48 * H, 0, hy + 0.25 * H, -0.01), box(0.48 * H, 0.06 * H, 0.38 * H, 0, hy + 0.16 * H, -0.04), box(0.08 * H, 0.1 * H, 0.2 * H, -0.24 * H, hy + 0.2 * H, 0), box(0.08 * H, 0.1 * H, 0.2 * H, 0.24 * H, hy + 0.2 * H, 0)]), mat: m.lambert({ color: '#1d1e21' }) });
+    parts.push({ bone: B.head, geo: merge([box(0.12 * H, 0.08 * H, 0.06 * H, 0, hy + 0.3 * H, 0.25 * H), box(0.07 * H, 0.07 * H, 0.14 * H, -0.05 * H, hy + 0.37 * H, 0.27 * H), box(0.07 * H, 0.07 * H, 0.14 * H, 0.05 * H, hy + 0.37 * H, 0.27 * H)]), mat: dark });
+    parts.push({ bone: B.head, geo: box(0.38 * H, 0.05 * H, 0.38 * H, 0, hy + 0.16 * H, -0.04), mat: hairMat });
+  } else if (tr.helmet) parts.push({ bone: B.head, geo: merge([box(0.48 * H, 0.22 * H, 0.5 * H, 0, hy + 0.24 * H, 0), box(0.5 * H, 0.04, 0.54 * H, 0, hy + 0.14 * H, 0)]), mat: m.lambert({ map: tex.camo('#565a35', 21) }) });
   else {
     parts.push({ bone: B.head, geo: merge([box(0.82 * H, 0.04, 0.82 * H, 0, hy + 0.17 * H, 0), box(0.42 * H, 0.16 * H, 0.42 * H, 0, hy + 0.27 * H, 0)]), mat: camoMat }); // chapéu de selva
     parts.push({ bone: B.head, geo: box(0.38 * H, 0.06 * H, 0.38 * H, 0, hy + 0.19 * H, -0.02), mat: hairMat });
@@ -123,12 +140,20 @@ export function soldierBody(m: PsxMaterials, camo: string, tr: Traits): Body {
       box(0.06, 0.15, 0.07, 0, -0.05, -0.03), // punho
       box(0.06, 0.18, 0.09, 0, -0.07, 0.13), // carregador
       box(0.04, 0.06, 0.12, 0, 0.17, 0.0), // alça de mira
+      ...(tatico
+        ? [
+            box(0.075, 0.075, 0.3, 0, 0.08, 0.82), // supressor
+            box(0.065, 0.065, 0.26, 0, 0.21, 0.12), // luneta
+            box(0.09, 0.09, 0.05, 0, 0.21, 0.26), // objetiva
+            box(0.05, 0.05, 0.08, 0.06, 0.1, 0.42), // lanterna
+          ]
+        : []),
     ]),
     mat: dark,
   });
   parts.push({ bone: B.bino, geo: merge([box(0.09, 0.09, 0.16, -0.06, 0, 0), box(0.09, 0.09, 0.16, 0.06, 0, 0), box(0.05, 0.04, 0.06, 0, 0, 0)]), mat: dark });
   parts.push({ bone: B.shovel, geo: merge([box(0.045, 0.045, 0.85, 0, 0, 0.42), box(0.16, 0.045, 0.045, 0, 0, 0), box(0.22, 0.03, 0.26, 0, 0, 0.95)]), mat: dark });
-  return { parts, face: new THREE.Vector3(0, hy, faceZ), muzzle: new THREE.Vector3(0, 0.08, 0.68) };
+  return { parts, face: new THREE.Vector3(0, hy, faceZ), muzzle: new THREE.Vector3(0, 0.08, tatico ? 0.97 : 0.68) };
 }
 
 /**
@@ -165,4 +190,59 @@ export function conquistadorBody(m: PsxMaterials, o: { tabard: string; trim: str
     { bone: B.ramrod, geo: box(0.022, 0.022, 0.9, 0, 0, 0), mat: wood },
   ];
   return { parts, face: new THREE.Vector3(0, hy, faceZ), muzzle: new THREE.Vector3(0, 0.085, 0.98) };
+}
+
+/**
+ * Pirata do Caribe (séc. XVIII), caricato: camisa clara aberta no peito, colete, faixa na cintura,
+ * calça e botas altas; tricórnio (`helmet`) ou bandana; barba, bigode, tapa-olho e brinco por pessoa.
+ * Mosquete de pederneira com vareta; pistola na faixa e sabre na cintura.
+ */
+export function pirateBody(m: PsxMaterials, o: { tabard: string; trim: string }, H = 1.45): Body {
+  const white = () => m.lambert({ color: '#ffffff' });
+  const skin = white();
+  const shirt = m.lambert({ map: tex.hood('#d9cfb4') });
+  const vest = m.lambert({ map: tex.hood(o.tabard) });
+  const sash = m.lambert({ color: o.trim });
+  const pants = m.lambert({ map: tex.hood('#5a4632') });
+  const boot = m.lambert({ color: '#1e140c' });
+  const black = m.lambert({ color: '#141210' });
+  const wood = m.lambert({ map: tex.wood() });
+  const steel = m.lambert({ map: tex.steel() });
+  const gold = m.basic({ color: '#e0b23a' });
+  const hy = 0.17 * H, faceZ = 0.15 * H;
+  // Tricórnio: copa + aba em triângulo com as pontas viradas para cima.
+  const brim = (a: number) => box(0.62 * H, 0.1 * H, 0.05, 0, 0, 0).rotateX(-0.35).translate(0, hy + 0.2 * H, 0.2 * H).rotateY(a);
+  const parts: BodyPart[] = [
+    ...limbs(shirt, skin, pants, boot, boot, true, {
+      thighW: 0.28,
+      extra: [
+        { bone: B.shinL, geo: box(0.29, 0.1, 0.3, 0, -0.02, 0.01), mat: boot }, // cano da bota dobrado
+        { bone: B.shinR, geo: box(0.29, 0.1, 0.3, 0, -0.02, 0.01), mat: boot },
+      ],
+    }),
+    { bone: B.pelvis, geo: box(0.58, 0.28, 0.38, 0, -0.04, 0), mat: pants },
+    { bone: B.torso, geo: box(0.6, 0.8, 0.36, 0, 0.42, 0), mat: shirt },
+    { bone: B.torso, geo: merge([box(0.22, 0.62, 0.4, -0.21, 0.48, 0), box(0.22, 0.62, 0.4, 0.21, 0.48, 0), box(0.64, 0.62, 0.06, 0, 0.48, -0.19)]), mat: vest }, // colete aberto na frente
+    { bone: B.torso, geo: box(0.2, 0.26, 0.04, 0, 0.7, 0.18), mat: skin, role: 'skin' }, // peito à mostra
+    { bone: B.torso, geo: merge([box(0.66, 0.14, 0.42, 0, 0.1, 0), box(0.1, 0.3, 0.05, 0.22, -0.06, 0.21)]), mat: sash }, // faixa + ponta caída
+    { bone: B.torso, geo: merge([box(0.06, 0.08, 0.26, -0.16, 0.12, 0.25).rotateX(0.3), box(0.07, 0.14, 0.07, -0.16, 0.06, 0.16)]), mat: wood }, // pistola na faixa
+    // Sabre na cintura (bainha + guarda dourada).
+    { bone: B.pelvis, geo: box(0.05, 0.06, 0.95).rotateX(-0.5).translate(-0.36, -0.2, -0.18), mat: black },
+    { bone: B.pelvis, geo: merge([box(0.16, 0.12, 0.05, -0.36, 0.04, 0.24), box(0.05, 0.05, 0.14, -0.36, 0.08, 0.32)]), mat: gold },
+    // Cabeça
+    { bone: B.head, geo: merge([box(0.34 * H, 0.32 * H, 0.32 * H, 0, hy, 0.01), box(0.09 * H, 0.12 * H, 0.1 * H, 0, hy - 0.02 * H, faceZ + 0.04 * H), box(0.2, 0.12, 0.2, 0, -0.01, 0)]), mat: skin, role: 'skin' },
+    { bone: B.head, geo: merge([box(0.36 * H, 0.12 * H, 0.35 * H, 0, hy + 0.16 * H, -0.01), box(0.3 * H, 0.22 * H, 0.08 * H, 0, hy + 0.02 * H, -0.17 * H), box(0.08 * H, 0.18 * H, 0.08 * H, 0, hy - 0.08 * H, -0.2 * H)]), mat: white(), role: 'hair' }, // cabelo + rabo
+    { bone: B.head, geo: merge([box(0.37 * H, 0.1 * H, 0.36 * H, 0, hy + 0.2 * H, -0.01), box(0.07 * H, 0.14 * H, 0.04 * H, 0.06 * H, hy + 0.08 * H, -0.2 * H)]), mat: m.lambert({ map: tex.hood('#8e1c1c') }), role: 'bandana' },
+    { bone: B.head, geo: merge([box(0.4 * H, 0.16 * H, 0.38 * H, 0, hy + 0.27 * H, -0.01), brim(0), brim((2 * Math.PI) / 3), brim((-2 * Math.PI) / 3)]), mat: black, role: 'helmet' }, // tricórnio
+    { bone: B.head, geo: box(0.34 * H, 0.2 * H, 0.1 * H, 0, hy - 0.15 * H, faceZ - 0.02 * H), mat: white(), role: 'beard' },
+    { bone: B.head, geo: box(0.32 * H, 0.05 * H, 0.06 * H, 0, hy - 0.075 * H, faceZ + 0.04 * H), mat: white(), role: 'mustache' },
+    ...eyeParts(m, H, hy + 0.04 * H, faceZ + 0.01, 0.08, 0.085),
+    { bone: B.head, geo: merge([box(0.13 * H, 0.12 * H, 0.04, 0.08 * H, hy + 0.035 * H, faceZ + 0.03), box(0.36 * H, 0.025 * H, 0.33 * H, 0, hy + 0.08 * H, 0.0).rotateZ(-0.25)]), mat: black, role: 'patch' }, // tapa-olho + tira
+    { bone: B.head, geo: box(0.03, 0.07 * H, 0.06 * H, -0.18 * H, hy - 0.05 * H, 0.02), mat: gold, role: 'earring' },
+    // Mosquete de pederneira: coronha e coronha-fuste de madeira, cano longo de aço, cão, vareta embaixo.
+    { bone: B.weapon, geo: merge([box(0.08, 0.15, 0.4, 0, -0.03, -0.3), box(0.07, 0.08, 0.95, 0, 0.03, 0.48), box(0.06, 0.12, 0.1, 0, -0.04, 0.0)]), mat: wood },
+    { bone: B.weapon, geo: merge([box(0.045, 0.045, 1.1, 0, 0.08, 0.55), box(0.03, 0.08, 0.07, 0.05, 0.1, -0.02), box(0.05, 0.03, 0.06, 0, 0.11, 1.08)]), mat: steel },
+    { bone: B.ramrod, geo: box(0.022, 0.022, 0.9, 0, 0, 0), mat: wood },
+  ];
+  return { parts, face: new THREE.Vector3(0, hy, faceZ), muzzle: new THREE.Vector3(0, 0.08, 1.1) };
 }

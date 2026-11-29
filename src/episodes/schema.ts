@@ -273,6 +273,9 @@ export const Look = z
     mustache: z.number().default(0),
     facePaint: z.number().default(0),
     helmet: z.number().default(1),
+    /** Tapa-olho e brinco (piratas). */
+    patch: z.number().default(0),
+    earring: z.number().default(0),
   })
   .default({});
 export type Look = z.infer<typeof Look>;
@@ -288,13 +291,15 @@ export const Person = z.object({
   mustache: z.boolean().optional(),
   facePaint: z.boolean().optional(),
   helmet: z.boolean().optional(),
+  patch: z.boolean().optional(),
+  earring: z.boolean().optional(),
 });
 export type Person = z.infer<typeof Person>;
 
 export const ArmyDef = z.object({
   id: z.string(),
   kind: z.literal('army'),
-  unit: z.enum(['infantry', 'cavalry', 'archers', 'conquistador']).default('infantry'),
+  unit: z.enum(['infantry', 'cavalry', 'archers', 'conquistador', 'pirate']).default('infantry'),
   cols: z.number().int().positive(),
   rows: z.number().int().positive(),
   /** Espaço entre soldados. Padrão: 1.4 (infantaria) / 2.4 (cavalaria). */
@@ -315,7 +320,7 @@ export const ArmyDef = z.object({
   gore: z.boolean().default(true),
   /**
    * Soldados articulados (esqueleto com mãos, passadas, recarga, mortes variadas).
-   * Padrão: ligado para `conquistador`; os outros tipos continuam rígidos.
+   * Padrão: ligado para `conquistador` e `pirate`; os outros tipos continuam rígidos.
    */
   rigged: z.boolean().optional(),
 });
@@ -331,6 +336,8 @@ export const SquadDef = z.object({
   /** Rotação em Y (radianos). 0 = olha para +z; π = olha para -z. */
   facing: z.number().default(Math.PI),
   camo: z.string().default('#4b5320'),
+  /** Equipamento: `selva` (camuflado, chapéu/capacete, mochila) ou `tatico` (farda preta, colete, capacete com visão noturna, fuzil com supressor e luneta). */
+  kit: z.enum(['selva', 'tatico']).default('selva'),
   /** Começa escondido; aparece em beats com `hidden: false`. */
   defaultHidden: z.boolean().default(false),
   look: Look,

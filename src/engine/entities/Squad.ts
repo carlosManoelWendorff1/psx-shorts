@@ -72,7 +72,7 @@ export class Squad implements Entity {
     const rng = new Rng(hashString(def.id) + 3);
     for (const [mi] of def.members.entries()) {
       const traits = rollTraits(def.look, rng, def.people[mi]);
-      const rig = buildSoldierRig(ctx.mats, def.camo, traits);
+      const rig = buildSoldierRig(ctx.mats, def.camo, traits, def.kit);
       const flash = new THREE.Mesh(box(0.3, 0.3, 0.3), flashMat);
       flash.position.copy(rig.muzzle).add(new THREE.Vector3(0, 0, 0.15));
       flash.visible = false;

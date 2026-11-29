@@ -264,7 +264,7 @@ export function buildCombat(entities: EntityDef[], tl: Timeline): CombatAgenda {
       if (e.kind === 'squad' ? !isCombatOrder(a) : !(a.firing || a.engage)) continue;
       if (e.kind === 'squad' && squads.get(e.id)!.plan[b.index].hidden) continue;
       if (e.kind === 'army' && a.hidden) continue;
-      const weapon: WeaponKind = e.kind === 'army' && e.unit === 'conquistador' ? 'arquebus' : 'rifle';
+      const weapon: WeaponKind = e.kind === 'army' && (e.unit === 'conquistador' || e.unit === 'pirate') ? 'arquebus' : 'rifle';
       const silent = e.kind === 'squad' && (a as SquadAction).silent;
       const n = e.kind === 'squad' ? e.members.length : armies.get(e.id)!.n;
       const shooters = (a.shooters ?? (e.kind === 'squad' || n <= 12 ? [...Array(n).keys()] : [...Array((e as ArmyDef).cols).keys()])).filter((m) => m < n);
