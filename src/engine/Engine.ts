@@ -8,6 +8,7 @@ import { PsxPost } from './psx/post';
 import { easings, lerp, Timeline } from './timeline';
 import { World } from './World';
 import { Ash } from './Ash';
+import { Env } from './env/Env';
 
 /**
  * O motor: monta a cena a partir do episódio e desenha qualquer instante `t`.
@@ -23,6 +24,7 @@ export class Engine {
   private readonly entities = new Map<string, Entity>();
   private readonly hud: Hud;
   private readonly ash: Ash;
+  private readonly env: Env;
   private readonly g: CanvasRenderingContext2D;
   private readonly look0 = new THREE.Vector3();
   private readonly look1 = new THREE.Vector3();
@@ -55,7 +57,9 @@ export class Engine {
     this.camera = new THREE.PerspectiveCamera(50, episode.width / episode.height, 0.1, 800);
     this.world = new World(episode.world, mats, this.scene);
 
-    const ctx: BuildCtx = { scene: this.scene, mats, tl: this.tl, heightAt: (x, z) => this.world.heightAt(x, z) };
+    const heightAt = (x: number, z: number) => this.world.heightAt(x, z);
+    this.env = new Env(this.scene, mats, episode.world, this.tl, episode.entities, this.world.fx, heightAt);
+    const ctx: BuildCtx = { scene: this.scene, mats, tl: this.tl, heightAt, terrain: this.world.terrain, env: this.env };
     for (const def of episode.entities) {
       if (this.entities.has(def.id)) throw new Error(`id de entidade repetido: ${def.id}`);
       this.entities.set(def.id, createEntity(def, ctx));
@@ -110,8 +114,11 @@ export class Engine {
     };
 
     this.world.update(f.night, this.tl.env('fog', t, 0), t);
+    this.env.begin(t);
     for (const e of this.entities.values()) e.update(f);
+    this.env.update(f, this.entities);
     this.updateCamera(f);
+    this.world.syncHoles(t, this.camera.position);
 
     this.ash.update(t, this.camera.position, this.tl.env('ash', t, 0));
     this.post.render(this.renderer, this.scene, this.camera, t, this.tl.env('desat', t, 0), this.tl.env('nv', t, 0));

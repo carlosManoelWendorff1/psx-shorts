@@ -5,9 +5,17 @@ import type { PsxMaterials } from './psx/materials';
 import { tex } from './psx/textures';
 import { Rng } from './rng';
 import { lerp } from './timeline';
+import { HoleMeshes } from './env/HoleMeshes';
+import { createGroundFx, patchFoliage, patchGround, type GroundFx } from './env/shaders';
+import { Terrain } from './env/terrain';
 
-/** Chão, colinas, árvores, céu, névoa e luz do sol/lua. */
+/** Chão, colinas, árvores, céu, névoa e luz do sol/lua. Buracos no chão: `terrain` (ver env/terrain.ts). */
 export class World {
+  /** Uniforms do recorte do chão e do mato balançando (escritos por HoleMeshes e Env). */
+  readonly fx: GroundFx = createGroundFx();
+  /** Buracos (covas, crateras). `heightAt` já desce dentro deles. */
+  readonly terrain = new Terrain((x, z) => this.groundAt(x, z));
+  private readonly holes: HoleMeshes;
   private readonly hemi = new THREE.HemisphereLight('#c9d4dc', '#3a3a24', 1);
   private readonly sun = new THREE.DirectionalLight('#fff0d0', 2);
   private readonly skyDay: THREE.Color;
@@ -27,8 +35,13 @@ export class World {
     // Chão bem subdividido: a textura afim do PS1 entorta menos em polígonos pequenos.
     const groundTex = tex.ground(def.ground, def.seed);
     groundTex.repeat.set(def.size / 4, def.size / 4);
-    const ground = new THREE.Mesh(new THREE.PlaneGeometry(def.size, def.size, 64, 64).rotateX(-Math.PI / 2), mats.lambert({ map: groundTex }));
+    const groundMat = mats.lambert({ map: groundTex });
+    patchGround(groundMat, this.fx);
+    // Quadrados de ~2,5 m: com câmera baixa (closes em covas e crateras) a textura afim não vira listras.
+    const segs = Math.min(192, Math.max(64, Math.round(def.size / 2.5)));
+    const ground = new THREE.Mesh(new THREE.PlaneGeometry(def.size, def.size, segs, segs).rotateX(-Math.PI / 2), groundMat);
     scene.add(ground);
+    this.holes = new HoleMeshes(scene, mats, this.terrain, this.fx);
 
     for (const h of def.hills) {
       const t = tex.ground(def.ground, def.seed + 1);
@@ -62,7 +75,9 @@ export class World {
         }
         return [x0 - 999, z0 - 999];
       };
-      const plant = (parts: Part[], count: number, scale: [number, number]) => {
+      const plant = (parts: Part[], count: number, scale: [number, number], sway = 0) => {
+        // Mato baixo: balança quando alguém passa e some se o chão dele virar buraco.
+        if (sway) for (const p of parts) patchFoliage(p.mat, this.fx, sway);
         const meshes = parts.map((p) => new THREE.InstancedMesh(p.geo, p.mat, count));
         const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), v = new THREE.Vector3(), s = new THREE.Vector3();
         for (let i = 0; i < count; i++) {
@@ -80,8 +95,8 @@ export class World {
         plant(jungleTreeParts(mats), Math.round(t.count * 0.5), [0.35, 0.65]);
         plant(palmParts(mats), Math.round(t.count * 0.5), [0.7, 1.3]);
         plant(lianaParts(mats), Math.round(t.count * 0.8), [0.8, 1.3]);
-        plant(bushParts(mats), Math.round(t.count * 2), [0.7, 1.8]);
-        plant(fernParts(mats), Math.round(t.count * 2.5), [0.8, 1.6]);
+        plant(bushParts(mats), Math.round(t.count * 2), [0.7, 1.8], 1.6);
+        plant(fernParts(mats), Math.round(t.count * 2.5), [0.8, 1.6], 1);
       } else plant(treeParts(mats), t.count, [0.7, 1.5]);
     }
 
@@ -103,7 +118,13 @@ export class World {
     }
   }
 
-  heightAt(x: number, z: number): number {
+  /** Altura do chão no instante do quadro atual, já com os buracos. `t` opcional para consultar outro instante. */
+  heightAt(x: number, z: number, t?: number): number {
+    return this.terrain.heightAt(x, z, t);
+  }
+
+  /** Chão original (colinas), sem buracos. */
+  groundAt(x: number, z: number): number {
     let y = 0;
     for (const h of this.def.hills) {
       const dx = x - h.pos[0], dz = z - h.pos[2];
@@ -114,6 +135,7 @@ export class World {
   }
 
   update(night: number, fog: number, t = 0): void {
+    this.terrain.t = t;
     if (this.water) this.water.offset.set(t * 0.05, Math.sin(t * 0.3) * 0.02);
     const bg = this.scene.background as THREE.Color;
     bg.copy(this.skyDay).lerp(this.skyNight, night);
@@ -125,5 +147,10 @@ export class World {
     this.sun.intensity = lerp(2.2, 0.35, night) * this.def.light;
     this.sun.color.set('#fff0d0').lerp(new THREE.Color('#5a6fa8'), night);
     this.hemi.intensity = lerp(1.1, 0.12, night) * this.def.light;
+  }
+
+  /** Depois das entidades e da câmera: malhas dos buracos e recorte do chão (os mais perto da câmera). */
+  syncHoles(t: number, cam: THREE.Vector3): void {
+    this.holes.update(t, cam);
   }
 }

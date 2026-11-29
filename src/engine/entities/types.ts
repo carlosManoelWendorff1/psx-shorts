@@ -1,5 +1,7 @@
 import type * as THREE from 'three';
 import type { Target } from '../../episodes/schema';
+import type { Env } from '../env/Env';
+import type { Terrain } from '../env/terrain';
 import type { PsxMaterials } from '../psx/materials';
 import type { BeatAt, Timeline } from '../timeline';
 
@@ -19,7 +21,12 @@ export interface BuildCtx {
   scene: THREE.Scene;
   mats: PsxMaterials;
   tl: Timeline;
+  /** Altura do chão no instante do quadro atual (já desce dentro dos buracos). No construtor, vale t = 0. */
   heightAt: (x: number, z: number) => number;
+  /** Buracos no terreno: `terrain.addHole({...})` (covas, crateras). Ver env/terrain.ts. */
+  terrain: Terrain;
+  /** Interação com o ambiente: mato, poeira, água (`env.actor`, `env.disturb`, `env.splash`). Ver env/Env.ts. */
+  env: Env;
 }
 
 /**
