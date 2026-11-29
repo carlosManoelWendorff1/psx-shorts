@@ -88,6 +88,16 @@ actions: {
 }
 ```
 
+## Animação (esqueleto)
+
+`src/engine/anim/`: esqueleto só com matemática (`skeleton.ts`), poses e clipes (`poses.ts`), corpos por osso (`bodies.ts`).
+
+- Braço = ombro → cotovelo → mão, com **IK**: a mão direita vai ao punho da arma e a esquerda ao guarda-mão (ou ao binóculo, à pá, à vareta). Fora de uso, a arma fica **nas costas**.
+- Passadas andam pela **distância** percorrida (o pé de apoio não patina); deitado, o corpo segue a inclinação do terreno.
+- Poses (squad `pose`/`poses`; army `pose`): `idle`, `lookAround`, `walk`, `patrol`, `march`, `run`, `crouch`, `aim`, `crouchAim`, `prone`, `proneAim`, `crawl`, `binoculars`, `proneBinoculars`, `dig`, `sit`, `signal`, `signalStop`, `signalAdvance`, `signalDown`, `reload` (arcabuz: ~6 s com vareta), `startled`, `deathBack`, `deathKnees`, `deathSide`.
+- Portugueses (`unit: 'conquistador'`) são articulados por padrão (`rigged: false` volta ao modelo rígido). Mortes variam sozinhas; `stagger` desencontra recargas.
+- Conferir: `npm run render -- teste-poses` (um close por pose, passadas, portugueses e bichos).
+
 ## Novo tipo de entidade
 
 1. Schema em `src/episodes/schema.ts` (adicione ao `EntityDef`) e as ordens em `src/engine/actions.ts`.

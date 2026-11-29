@@ -3,6 +3,10 @@ import type { ArmyDef } from '../../episodes/schema';
 import { ArmyAction, FLIGHT, volleyTimes, type Event } from '../actions';
 import { archerParts, arrowGeo, bannerPart, box, cavalryParts, conquistadorModel, cyl, knightParts, merge, type FaceRoles, type Part } from '../models';
 import { rollTraits, type Traits } from '../traits';
+import { personMatrix, solveMix, terrainTilt } from '../anim/animator';
+import { conquistadorBody, type Role } from '../anim/bodies';
+import { ARQUEBUS, DEATHS } from '../anim/poses';
+import { B, newSolved, type Solved } from '../anim/skeleton';
 import { hash1, hashString, Rng } from '../rng';
 import type { BuildCtx, Entity, Frame } from './types';
 
@@ -45,6 +49,21 @@ export class Army implements Entity {
   private readonly zero = new THREE.Matrix4().makeScale(0, 0, 0);
   /** Índices dos soldados da frente para trás (pela posição inicial). */
   private byFront: number[] = [];
+  /** Matriz do mundo de cada soldado (raiz, nos pés). */
+  private rootM: THREE.Matrix4[] = [];
+  /** Soldados articulados: osso de cada parte, e matrizes da cabeça/arma/tronco/mão por soldado (âncoras, poças, tochas). */
+  private rigged = false;
+  private partBone: number[] = [];
+  private skinParts: number[] = [];
+  private headM: THREE.Matrix4[] = [];
+  private weaponM: THREE.Matrix4[] = [];
+  private torsoM: THREE.Matrix4[] = [];
+  private handLM: THREE.Matrix4[] = [];
+  private readonly solved: Solved = newSolved();
+  /** Por beat: pose efetiva, quando começou e a pose anterior. */
+  private beatPose: { pose: string; start: number; prev: string; prevStart: number }[] = [];
+  private readonly tilt: [number, number] = [0, 0];
+  private torchSet = new Set<number>();
 
   private readonly m4 = new THREE.Matrix4();
   private readonly q = new THREE.Quaternion();
@@ -85,7 +104,20 @@ export class Army implements Entity {
         });
 
     let parts: Part[];
-    if (def.unit === 'conquistador') {
+    this.rigged = def.unit === 'conquistador' && def.rigged !== false;
+    if (this.rigged) {
+      // Português articulado: uma InstancedMesh por parte, cada uma presa a um osso.
+      const body = conquistadorBody(ctx.mats, def, def.look.head);
+      parts = body.parts.map((p) => ({ geo: p.geo, mat: p.mat }));
+      this.partBone = body.parts.map((p) => p.bone);
+      const idx = (r: Role) => { const i = body.parts.findIndex((p) => p.role === r); return i < 0 ? undefined : i; };
+      this.roles = { skin: idx('skin')!, helmet: idx('helmet'), hair: idx('hair'), beard: idx('beard'), mustache: idx('mustache') };
+      this.skinParts = body.parts.flatMap((p, i) => (p.role === 'skin' ? [i] : []));
+      this.headLocal = body.face;
+      this.weaponLocal = body.muzzle.clone().multiplyScalar(0.4);
+      const m = () => new THREE.Matrix4();
+      this.soldiers.forEach(() => { this.headM.push(m()); this.weaponM.push(m()); this.torsoM.push(m()); this.handLM.push(m()); });
+    } else if (def.unit === 'conquistador') {
       const model = conquistadorModel(ctx.mats, def, def.look.head);
       parts = model.parts;
       this.roles = model.roles;
@@ -103,7 +135,7 @@ export class Army implements Entity {
       const r = this.roles, col = new THREE.Color();
       this.soldiers.forEach((sd, i) => {
         const t = sd.traits;
-        this.parts[r.skin].setColorAt(i, col.set(t.skin));
+        for (const k of this.skinParts.length ? this.skinParts : [r.skin]) this.parts[k].setColorAt(i, col.set(t.skin));
         for (const k of [r.hair, r.beard, r.mustache]) if (k !== undefined) this.parts[k].setColorAt(i, col.set(t.hair));
         if (r.helmet !== undefined) this.partMask[r.helmet][i] = t.helmet ? 1 : 0;
         if (r.hair !== undefined) this.partMask[r.hair][i] = t.helmet ? 0 : 1;
@@ -119,12 +151,24 @@ export class Army implements Entity {
     }
 
     for (let i = 0; i < N; i += Math.max(1, def.torchEvery)) this.torchIdx.push(i);
+    this.torchSet = new Set(this.torchIdx);
     this.torchStick = this.instanced(merge([cyl(0.04, 1.2, 0, 0, 0, 4)]), ctx.mats.lambert({ color: '#3a2716' }), this.torchIdx.length);
     this.torchFlame = this.instanced(box(0.22, 0.32, 0.22), ctx.mats.basic({ color: '#ffb347' }), this.torchIdx.length);
 
     if (def.gore) {
       const pool = new THREE.CircleGeometry(0.8, 6).rotateX(-Math.PI / 2);
       this.pools = this.instanced(pool, ctx.mats.basic({ color: '#2e0505' }), N);
+    }
+
+    this.soldiers.forEach(() => this.rootM.push(new THREE.Matrix4()));
+    // Pose de cada beat (soldados articulados): explícita, ou marcha/corrida quando anda, ou parado.
+    let cur = { pose: 'idle', start: 0, prev: 'idle', prevStart: 0 };
+    for (const b of ctx.tl.beats) {
+      const a = ArmyAction.parse(b.actions[def.id] ?? {});
+      const sp = Math.abs(a.speed);
+      const pose = a.pose ?? (sp > 0.01 ? (sp > 2.6 ? 'run' : 'march') : 'idle');
+      if (pose !== cur.pose) cur = { pose, start: b.start, prev: cur.pose, prevStart: cur.start };
+      this.beatPose.push({ ...cur });
     }
 
     this.volleys = volleyTimes(ctx.tl, def.id);
@@ -231,33 +275,43 @@ export class Army implements Entity {
       const hidden = a.hidden || (this.def.emergeAt !== undefined && z < this.def.emergeAt);
       const sc = hidden ? 0 : 1;
       const tr = s.traits;
-      this.m4.compose(this.v, this.q, this.s.set(sc * tr.build, sc * tr.height, sc * tr.build));
-      this.parts.forEach((p, k) => p.setMatrixAt(i, this.partMask[k][i] ? this.m4 : this.zero));
+      if (this.rigged) {
+        this.updateRigged(f, i, s, z, y, s.yaw + turned + this.def.yaw, hidden, dead, marching, off, torchesOn && this.torchSet.has(i));
+      } else {
+        this.m4.compose(this.v, this.q, this.s.set(sc * tr.build, sc * tr.height, sc * tr.build));
+        this.rootM[i].copy(this.m4);
+        this.parts.forEach((p, k) => p.setMatrixAt(i, this.partMask[k][i] ? this.m4 : this.zero));
+      }
 
       if (this.pools) {
         const grow = dead && !a.hidden ? Math.min(1, (t - s.dieAt) * 0.6) : 0;
-        this.v.set(s.x, y + 0.04, z - (this.cavalry ? 0 : 1.1));
+        if (this.rigged) {
+          // Poça sob o tronco caído (cada morte cai para um lado).
+          this.v.setFromMatrixPosition(this.torsoM[i]);
+          this.v.y = this.ctx.heightAt(this.v.x, this.v.z) + 0.04;
+        } else this.v.set(s.x, y + 0.04, z - (this.cavalry ? 0 : 1.1));
         this.m4.compose(this.v, this.q.identity(), this.s.set(grow * (this.cavalry ? 1.5 : 1), 1, grow * (this.cavalry ? 1.5 : 1)));
         this.pools.setMatrixAt(i, this.m4);
       }
     }
     // Estandartes acompanham seu portador.
-    this.bannerIdx.forEach((si, j) => {
-      this.parts[0].getMatrixAt(si, this.m4);
-      this.banners!.setMatrixAt(j, this.m4);
-    });
+    this.bannerIdx.forEach((si, j) => this.banners!.setMatrixAt(j, this.rootM[si]));
     // Tochas.
     const torchY = this.cavalry ? 3.0 : 1.9;
     this.torchIdx.forEach((si, j) => {
       const s = this.soldiers[si];
-      this.parts[0].getMatrixAt(si, this.m4);
-      this.v.setFromMatrixPosition(this.m4);
+      this.v.setFromMatrixPosition(this.rootM[si]);
       const lit = torchesOn && !a.hidden && t < s.dieAt && !(this.def.emergeAt !== undefined && this.v.z < this.def.emergeAt);
       const sc = lit ? 1 : 0;
-      this.m4.compose(this.s.set(this.v.x - 0.55, this.v.y + torchY, this.v.z + 0.15), this.q.identity(), this.out.set(sc, sc, sc));
+      // Articulado: a tocha fica na mão esquerda (o cabo passa pela mão). Rígido: ao lado do corpo.
+      if (this.rigged) {
+        this.a.setFromMatrixPosition(this.handLM[si]);
+        this.v.set(this.a.x, this.a.y + 0.1, this.a.z);
+      } else this.v.set(this.v.x - 0.55, this.v.y + torchY, this.v.z + 0.15);
+      this.m4.compose(this.v, this.q.identity(), this.out.set(sc, sc, sc));
       this.torchStick.setMatrixAt(j, this.m4);
       const fl = lit ? 0.8 + 0.4 * hash1(Math.floor(t * 12) + j) : 0;
-      this.m4.compose(this.s.set(this.v.x - 0.55, this.v.y + torchY + 0.75, this.v.z + 0.15), this.q.identity(), this.out.set(fl, fl * 1.3, fl));
+      this.m4.compose(this.s.set(this.v.x, this.v.y + 0.75, this.v.z), this.q.identity(), this.out.set(fl, fl * 1.3, fl));
       this.torchFlame.setMatrixAt(j, this.m4);
     });
 
@@ -269,6 +323,64 @@ export class Army implements Entity {
     this.light.position.set(front.x, front.y + 5, front.z - 4);
     this.light.intensity = torchesOn ? 14 * flick * Math.max(0.3, f.night) : 0;
     this.alive = alive;
+  }
+
+  /**
+   * Soldado articulado: escolhe a pose (do beat, marcha, morte), resolve o esqueleto
+   * e escreve a matriz de cada parte (raiz × osso).
+   */
+  private updateRigged(f: Frame, i: number, s: Soldier, z: number, y: number, yaw: number, hidden: boolean, dead: boolean, marching: boolean, off: number, torch: boolean): void {
+    const t = f.t;
+    const tr = s.traits;
+    if (hidden) {
+      this.rootM[i].makeTranslation(s.x, y, z);
+      for (const p of this.parts) p.setMatrixAt(i, this.zero);
+      return;
+    }
+    const bp = this.beatPose[f.at.beat.index];
+    const a = this.action(t);
+    const stagger = (a.stagger ?? 1.2) * hash1(i * 1.7 + 3);
+    const side = hash1(i * 9.1) > 0.5 ? 1 : -1;
+    let mix: { from: string; to: string; k: number; tauFrom: number };
+    let tau: number;
+    if (dead) {
+      // Morte variada (de costas, de joelhos, de lado), saindo da pose em que estava.
+      tau = t - s.dieAt;
+      const was = this.beatPose[this.ctx.tl.at(s.dieAt).beat.index];
+      mix = { from: was.pose, to: DEATHS[Math.floor(hash1(i * 4.3 + 1) * 3) % 3], k: Math.min(1, tau / 0.2), tauFrom: s.dieAt - was.start };
+    } else {
+      tau = Math.max(0, t - bp.start - stagger);
+      const k = Math.min(1, (t - bp.start) / 0.6);
+      mix = { from: bp.prev, to: bp.pose, k: bp.prev === bp.pose ? 1 : k, tauFrom: Math.max(0, t - bp.prevStart - stagger) };
+    }
+    const dist = Math.abs(dead ? this.offsetAt(s.dieAt) : off);
+    const sv = solveMix(
+      mix,
+      { t, ph: s.phase, dist, moving: marching && !dead, tau, w: ARQUEBUS, H: tr.head, side },
+      this.solved,
+      torch && !dead
+        ? (p) => {
+            // Portador de tocha: mão esquerda segura a tocha à frente; o arcabuz fica só na direita.
+            if (p.handL.on === 'weapon') p.handL = { on: 'torso', p: [-0.5, 0.42, 0.32], pole: [-1, -0.6, -0.3] };
+          }
+        : undefined,
+    );
+    if (sv.lie > 0.01) {
+      const tl = terrainTilt(this.ctx.heightAt, s.x, z, yaw);
+      this.tilt[0] = tl[0]; this.tilt[1] = tl[1];
+    } else { this.tilt[0] = 0; this.tilt[1] = 0; }
+    this.v.set(s.x, y, z);
+    personMatrix(this.rootM[i], this.v, yaw, this.tilt, sv.lie, this.s.set(tr.build, tr.height, tr.build));
+    const W = this.rootM[i];
+    this.headM[i].multiplyMatrices(W, sv.bones[B.head]);
+    this.weaponM[i].multiplyMatrices(W, sv.bones[B.weapon]);
+    this.torsoM[i].multiplyMatrices(W, sv.bones[B.torso]);
+    this.handLM[i].multiplyMatrices(W, sv.bones[B.handL]);
+    for (let k = 0; k < this.parts.length; k++) {
+      if (!this.partMask[k][i]) { this.parts[k].setMatrixAt(i, this.zero); continue; }
+      this.m4.multiplyMatrices(W, sv.bones[this.partBone[k]]);
+      this.parts[k].setMatrixAt(i, this.m4);
+    }
   }
 
   /** Ondas de flechas em arco: sobem, caem no alvo e ficam cravadas um tempo. */
@@ -344,7 +456,13 @@ export class Army implements Entity {
 
   /** Ponto de um soldado no mundo: corpo, cabeça, olhos (um pouco à frente do rosto, para POV) ou arma. */
   private pointOf(i: number, part?: string): THREE.Vector3 {
-    this.parts[0].getMatrixAt(i, this.m4);
+    if (this.rigged) {
+      if (part === 'head') return this.out.copy(this.headLocal).applyMatrix4(this.headM[i]);
+      if (part === 'eyes') return this.out.copy(this.headLocal).add(new THREE.Vector3(0, 0.05, 0.35)).applyMatrix4(this.headM[i]);
+      if (part === 'weapon') return this.out.copy(this.weaponLocal).applyMatrix4(this.weaponM[i]);
+      return this.out.set(0, 1.2, 0).applyMatrix4(this.rootM[i]);
+    }
+    this.m4.copy(this.rootM[i]);
     const local =
       part === 'head' ? this.headLocal
       : part === 'eyes' ? this.headLocal.clone().add(new THREE.Vector3(0, 0.05, 0.35))

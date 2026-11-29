@@ -220,6 +220,11 @@ export const ArmyDef = z.object({
   /** Soldados só aparecem quando passam deste z (saindo de um portal). */
   emergeAt: z.number().optional(),
   gore: z.boolean().default(true),
+  /**
+   * Soldados articulados (esqueleto com mãos, passadas, recarga, mortes variadas).
+   * Padrão: ligado para `conquistador`; os outros tipos continuam rígidos.
+   */
+  rigged: z.boolean().optional(),
 });
 export type ArmyDef = z.infer<typeof ArmyDef>;
 
