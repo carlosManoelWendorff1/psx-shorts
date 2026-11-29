@@ -32,8 +32,46 @@ export const CamKey = z
     /** Câmera a `dist` metros do alvo, no ângulo `yaw` (graus; 0 = do lado +z) e `height` acima. */
     orbit: z.object({ dist: z.number(), yaw: z.number().default(0), height: z.number().default(0.3) }).optional(),
     fov: z.number().default(50),
+    /**
+     * Enquadramento automático de um personagem (use as macros de `engine/camera`): a distância sai
+     * da altura do personagem e do fov, para nunca cortar a cabeça. `side` = graus a partir da frente
+     * do rosto (0 = de frente, 90 = perfil); `yaw` fixa o ângulo no mundo; `tilt` = graus acima do olhar.
+     */
+    frame: z
+      .object({
+        shot: z.enum(['face', 'head', 'bust', 'waist', 'full', 'group', 'object']).default('bust'),
+        side: z.number().default(25),
+        yaw: z.number().optional(),
+        tilt: z.number().default(6),
+        /** Força a distância (m). */
+        dist: z.number().optional(),
+        /** Tamanho do assunto (m) para `object`/`group` (altura que deve caber no quadro). */
+        size: z.number().optional(),
+      })
+      .optional(),
+    /**
+     * Primeira pessoa (com `pos` = "<dono>.eyes"): ignora o corpo do dono, enxerga além do mato da frente
+     * e, com `fit`, ajusta o fov para o alvo ocupar `fit` metros na altura do quadro.
+     */
+    pov: z
+      .object({
+        fit: z.number().optional(),
+        /** Sobe o olho (m) — deitado no chão, o mato tapa tudo. */
+        lift: z.number().default(0.15),
+        /** Nada a menos de `clear` metros do olho é desenhado (cabeça, binóculo e arma do dono). */
+        clear: z.number().default(1.2),
+      })
+      .optional(),
+    /** Por cima do ombro: câmera atrás de `from`, olhando para `look`. */
+    over: z
+      .object({ from: Target, dist: z.number().default(1.6), side: z.number().default(0.6), height: z.number().default(0.35) })
+      .optional(),
+    /** Plano de corte próximo (m). */
+    near: z.number().optional(),
+    /** Exposição deste plano (1 = normal; 1.6 = mais claro). Multiplica a do ambiente. */
+    exposure: z.number().optional(),
   })
-  .refine((k) => k.pos || k.orbit, { message: 'câmera precisa de `pos` ou `orbit`' });
+  .refine((k) => k.pos || k.orbit || k.frame || k.over, { message: 'câmera precisa de `pos`, `orbit`, `frame` ou `over`' });
 export type CamKey = z.infer<typeof CamKey>;
 
 export const SoundName = z.enum(['portal', 'explosion', 'horn', 'whoosh', 'impact', 'radio', 'riser', 'boom']);
@@ -81,6 +119,8 @@ export const Beat = z.object({
     ease: Ease.default('inOut'),
     /** Tremor de câmera na mão. 0 = parada. */
     shake: z.number().default(0.08),
+    /** Desvia de árvores, mato e modelos entre a câmera e o alvo (aproxima, contorna ou sobe). */
+    avoid: z.boolean().default(true),
   }),
   /** Ambiente. Valores ausentes herdam do beat anterior. */
   env: z
@@ -95,6 +135,10 @@ export const Beat = z.object({
       desat: Range.optional(),
       /** Visão noturna verde, 0..1. */
       nv: Range.optional(),
+      /** Exposição da cena (1 = normal). A noite já ganha compensação automática; isto ajusta por cima. */
+      exposure: Range.optional(),
+      /** "Noite de cinema": luar azulado mínimo para a noite ficar legível, 0..1 (padrão 1). */
+      moon: Range.optional(),
     })
     .default({}),
   /** Números livres do roteiro (munição, combustível...). Herdam do beat anterior. */

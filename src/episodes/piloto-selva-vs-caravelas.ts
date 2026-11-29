@@ -1,3 +1,4 @@
+import { closeup, crane, detail, follow, full, group, medium, overShoulder, pov, wide } from '../engine/camera/macros';
 import { defineEpisode, type Vec3 } from './schema';
 
 /**
@@ -12,6 +13,9 @@ import { defineEpisode, type Vec3 } from './schema';
  * Esquadrão (move acumula): (-20,-4) → trilha (-3,-12) → emboscada (-9,-12) → borda do acampamento (-8,-1)
  *   → lado leste (8,0) → fogueira (-36,-40) → margem (-36,30) → (-36,33)
  * Guardas: caem na ordem da lista (u0 = leste do portão, u1 = oeste do portão, ...).
+ *
+ * Câmeras com as macros de `engine/camera` (closeup, pov, group, crane...): enquadram pela altura do
+ * personagem, desviam de árvores/modelos e acertam a exposição — este episódio é o banco de testes delas.
  */
 
 const MAP = { pos: [0, 64, -4] as Vec3, look: [0, 0, 2] as Vec3, fov: 55 };
@@ -174,8 +178,8 @@ export default defineEpisode({
       env: { fog: 0, music: 0.4 },
       actions: { pt: { hidden: true }, patrulha: { hidden: true }, acampamento: { built: 1 } },
       camera: {
-        from: { look: 'sentinela.hero.weapon', orbit: { dist: 2.6, yaw: 215, height: 0.4 }, fov: 32 },
-        to: { look: 'sentinela.hero.head', orbit: { dist: 4.2, yaw: 190, height: 0.2 }, fov: 30 },
+        from: detail('sentinela.hero.weapon', 1.1, { yaw: 215 }),
+        to: closeup('sentinela.hero', { shot: 'bust', side: 15 }),
         shake: 0.03,
       },
     },
@@ -189,8 +193,9 @@ export default defineEpisode({
       env: { fog: 0.15, music: 0.3 },
       actions: { pt: { hidden: true }, patrulha: { hidden: true }, selva: { poses: ['proneBinoculars', 'prone', 'prone', 'prone', 'prone'] } },
       camera: {
-        from: { look: 'selva.m0.head', orbit: { dist: 5, yaw: 235, height: 1.8 }, fov: 38 },
-        to: { look: 'selva.m0.head', orbit: { dist: 3.2, yaw: 40, height: 0.7 }, fov: 34 },
+        // Os cinco deitados na mata e, por cima do ombro do observador, o acampamento lá longe.
+        from: group('selva', { yaw: 220, tilt: 35 }),
+        to: overShoulder('selva.m0', 'acampamento', { dist: 1.4, height: 0.45, fov: 34 }),
       },
     },
     // ── POV DO BINÓCULO ──────────────────────────────────────
@@ -202,8 +207,8 @@ export default defineEpisode({
       env: { fog: -0.4, music: 0.3 },
       actions: { pt: { hidden: true }, patrulha: { hidden: true } },
       camera: {
-        from: { pos: 'selva.m0.eyes', look: 'acampamento', fov: 16 },
-        to: { pos: 'selva.m0.eyes', look: 'guardas.u1', fov: 10 },
+        from: pov('selva.m0', 'acampamento', { kind: 'binoculars', fit: 12 }),
+        to: pov('selva.m0', 'guardas.u1.head', { kind: 'binoculars', fit: 3.5 }),
         shake: 0.04,
       },
     },
@@ -216,8 +221,8 @@ export default defineEpisode({
       env: { fog: 0.25, music: 0.3 },
       actions: { pt: { hidden: true }, patrulha: { hidden: true }, selva: { pose: 'crouch' } },
       camera: {
-        from: { look: 'selva.m3.head', orbit: { dist: 3, yaw: 40, height: 0.2 }, fov: 32 },
-        to: { look: 'selva', orbit: { dist: 11, yaw: 75, height: 1.6 }, fov: 45 },
+        from: closeup('selva.m1', { shot: 'face', side: 20 }),
+        to: group('selva', { yaw: 75, tilt: 12 }),
       },
     },
     // ── ATÉ A TRILHA ─────────────────────────────────────────
@@ -244,8 +249,8 @@ export default defineEpisode({
         armadilhas: { dug: [0, 1], covered: [0, 1] },
       },
       camera: {
-        from: { look: 'selva.m1', orbit: { dist: 5.5, yaw: 210, height: 2.2 }, fov: 40 },
-        to: { look: 'armadilhas', orbit: { dist: 4.6, yaw: 130, height: 3 }, fov: 40 },
+        from: group('selva', { yaw: 210, tilt: 35 }),
+        to: detail('armadilhas', 3.5, { yaw: 130, tilt: 40 }),
       },
     },
     // ── A PATRULHA SAI ───────────────────────────────────────
@@ -273,8 +278,8 @@ export default defineEpisode({
         selva: { pose: 'proneAim', face: 90, firing: true, silent: true, target: 'patrulha.front', rate: 2, spread: 3 },
       },
       camera: {
-        from: { look: 'armadilhas', orbit: { dist: 6, yaw: 120, height: 2.5 }, fov: 40 },
-        to: { look: 'selva', orbit: { dist: 6.5, yaw: 80, height: 2.8 }, fov: 40 },
+        from: detail('armadilhas', 7, { yaw: 100, tilt: 35 }),
+        to: group('selva', { yaw: 80, tilt: 25 }),
       },
     },
     // ── ESTRATÉGIA ───────────────────────────────────────────
@@ -307,7 +312,7 @@ export default defineEpisode({
       env: { night: 1, nv: 1, music: 0.8 },
       stats: { ptn: 191 },
       actions: { pt: { hidden: true }, patrulha: { hidden: true }, guardas: { kill: 1 }, selva: { pose: 'proneAim', face: 45, firing: true, silent: true, target: 'guardas.u0.head', rate: 0.4, spread: 0.3 } },
-      camera: { from: { pos: 'selva.m2.eyes', look: 'guardas.u0.head', fov: 9 }, to: { pos: 'selva.m2.eyes', look: 'guardas.u0', fov: 9 }, shake: 0.02 },
+      camera: { from: pov('selva.m2', 'guardas.u0.head', { kind: 'scope' }), to: pov('selva.m2', 'guardas.u0', { kind: 'scope' }), shake: 0.02 },
     },
     // ── POV DE UM PORTUGUÊS ──────────────────────────────────
     {
@@ -321,7 +326,7 @@ export default defineEpisode({
         pt: { hidden: true }, patrulha: { hidden: true }, guardas: { torches: true, kill: 1 },
         selva: { pose: 'proneAim', face: 10, firing: true, silent: true, target: 'guardas.u1.head', rate: 0.4, spread: 0.3 },
       },
-      camera: { from: { pos: 'sentinela.hero.eyes', look: 'guardas.u1.head', fov: 55 }, to: { pos: 'sentinela.hero.eyes', look: [-14, 1.5, -4], fov: 50 }, shake: 0.12 },
+      camera: { from: pov('sentinela.hero', 'guardas.u1', { fit: 6 }), to: pov('sentinela.hero', 'guardas.u1', { fit: 3.2 }), shake: 0.12 },
     },
     // ── TODA NOITE ───────────────────────────────────────────
     {
@@ -332,7 +337,8 @@ export default defineEpisode({
       env: { night: 1, nv: 1, music: 0.7 },
       stats: { ptn: 188 },
       actions: { pt: { hidden: true }, patrulha: { hidden: true }, guardas: { torches: true, kill: 1 }, selva: { pose: 'proneAim', move: [16, 1], firing: true, silent: true, target: 'guardas.u2', rate: 0.5, spread: 0.5 } },
-      camera: { from: { look: 'guardas.u2.head', orbit: { dist: 7, yaw: 230, height: 2 }, fov: 40 }, to: { look: 'guardas.u2', orbit: { dist: 6, yaw: 250, height: 1.5 }, fov: 40 } },
+      // De dentro do acampamento: o guarda vigiando a mata escura (o perigo vem de lá).
+      camera: { from: medium('guardas.u2', { side: 150, tilt: 10 }), to: full('guardas.u2', { side: 120, tilt: 15 }) },
     },
     {
       duration: 4,
@@ -342,7 +348,7 @@ export default defineEpisode({
       env: { night: 1, nv: 1, music: 0.75 },
       stats: { ptn: 186 },
       actions: { pt: { hidden: true }, patrulha: { hidden: true }, guardas: { torches: true, kill: 1 }, selva: { pose: 'proneAim', face: 340, firing: true, silent: true, target: 'guardas.u3', rate: 0.5, spread: 0.5 } },
-      camera: { from: { look: 'guardas.u3.head', orbit: { dist: 7, yaw: 140, height: 2 }, fov: 40 }, to: { look: 'acampamento', orbit: { dist: 16, yaw: 160, height: 6 }, fov: 45 } },
+      camera: { from: full('guardas.u3', { side: -150, tilt: 12 }), to: wide('acampamento', { dist: 16, yaw: 160, height: 6, fov: 45 }) },
     },
     // ── REAÇÃO PORTUGUESA ────────────────────────────────────
     {
@@ -354,7 +360,7 @@ export default defineEpisode({
       env: { night: 0, nv: 0, fog: 0.1, music: 0.85 },
       stats: { food: [100, 70], health: [96, 85] },
       actions: { pt: { hidden: true }, patrulha: { hidden: true }, fort: { built: [0, 1] }, bombarda: { target: [-10, 0, -4], rate: 1.1, spread: 14 }, selva: { pose: 'run', move: [-44, -40] } },
-      camera: { from: { pos: [14, 3, 8], look: [6, 2, 8], fov: 42 }, to: { pos: [6, 8, 9], look: [-10, 2, -4], fov: 48 } },
+      camera: { from: wide([0, 2, 6], { dist: 14, yaw: 150, height: 5, fov: 45 }), to: wide([-10, 1, -4], { dist: 16, yaw: 60, height: 8, fov: 48 }) },
     },
     // ── SOBREVIVÊNCIA ────────────────────────────────────────
     {
@@ -391,8 +397,8 @@ export default defineEpisode({
       stats: { food: [70, 15], health: [85, 35], ptn: [186, 150] },
       actions: { pt: { hidden: true }, patrulha: { hidden: true }, fort: { built: 1 }, selva: { pose: 'walk', move: [0, 40] } },
       camera: {
-        from: { look: 'sentinela.hero.head', orbit: { dist: 4, yaw: 185, height: 0.2 }, fov: 30 },
-        to: { look: 'acampamento', orbit: { dist: 18, yaw: 200, height: 9 }, fov: 45 },
+        from: closeup('sentinela.hero', { side: 10 }),
+        to: wide('acampamento', { dist: 18, yaw: 200, height: 9, fov: 45 }),
       },
     },
     // ── RETIRADA ─────────────────────────────────────────────
@@ -404,7 +410,7 @@ export default defineEpisode({
       env: { fog: 0.25, music: 0.6 },
       stats: { health: [35, 20] },
       actions: { pt: { hidden: true }, patrulha: { hidden: true }, guardas: { hidden: true }, fort: { built: 1 }, acampamento: { built: 0 }, sentinela: { speed: 3 }, selva: { pose: 'idle', face: 0 } },
-      camera: { from: { look: 'sentinela.hero', orbit: { dist: 9, yaw: 230, height: 3 }, fov: 45 }, to: { look: 'nau2', orbit: { dist: 30, yaw: 200, height: 6 }, fov: 50 } },
+      camera: { from: follow('sentinela.hero', { dist: 9, yaw: 230, height: 3 }), to: wide('nau2', { dist: 30, yaw: 200, height: 6 }) },
     },
     // ── FINAL ────────────────────────────────────────────────
     {
@@ -419,7 +425,8 @@ export default defineEpisode({
         selva: { pose: 'idle', face: 20, move: [0, 3] },
         nau1: { offset: [0, -60] }, nau2: { offset: [0, -70] }, nau3: { offset: [0, -80] },
       },
-      camera: { from: { pos: [-37, 2.3, 26], look: [-28, 3, 46], fov: 50 }, to: { pos: [-36.5, 2.5, 28.5], look: [-14, 3, 46], fov: 46 } },
+      // Os cinco de frente, de costas para o rio por onde as caravelas foram embora.
+      camera: { from: group('selva', { yaw: 20, tilt: 10 }), to: group('selva', { yaw: 50, tilt: 6, fov: 36 }) },
     },
     // ── POR QUE VENCERAM ─────────────────────────────────────
     {
@@ -435,7 +442,8 @@ export default defineEpisode({
         selva: { pose: 'signal', face: 20 },
         nau1: { offset: [-60, -100] }, nau2: { offset: [-70, -110] }, nau3: { offset: [-80, -120] },
       },
-      camera: { from: { look: 'selva', orbit: { dist: 7, yaw: 200, height: 2 }, fov: 45 }, to: { look: 'selva', orbit: { dist: 30, yaw: 200, height: 32 }, fov: 55 } },
+      // Grua final: sobe por cima do rio, sempre olhando os cinco (nada de terminar em quadro vazio).
+      camera: crane('selva', { yaw: 20, startDist: 7, endDist: 16, endHeight: 13 }),
     },
   ],
 });

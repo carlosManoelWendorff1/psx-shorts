@@ -13,6 +13,8 @@ export interface StudioApi {
   renderFrame(i: number, quality?: number): string;
   /** Depuração: posição de uma âncora. */
   anchor(name: string, t: number): [number, number, number];
+  /** Depuração: câmera no instante t (posição, direção, fov, plano de corte). */
+  camera(t: number): ReturnType<Engine['debugCamera']>;
 }
 
 declare global {
@@ -50,6 +52,7 @@ if (params.has('render')) {
     duration: engine.duration,
     frames: Math.ceil(engine.duration * episode.fps),
     anchor: (name: string, t: number) => engine.debugAnchor(name, t),
+    camera: (t: number) => engine.debugCamera(t),
     renderFrame(i, quality = 0.92) {
       engine.renderAt(i / episode.fps);
       return canvas.toDataURL('image/jpeg', quality);

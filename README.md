@@ -88,6 +88,24 @@ actions: {
 }
 ```
 
+## Câmera (macros)
+
+Em vez de números à mão, use as macros de `src/engine/camera/macros.ts`:
+
+```ts
+import { closeup, crane, detail, full, group, overShoulder, pov, wide } from '../engine/camera/macros';
+
+camera: { from: closeup('selva.m3', { side: 40 }), to: group('selva') }          // enquadra pela altura do personagem
+camera: { from: pov('selva.m0', 'guardas.u1', { kind: 'binoculars' }), to: ... }  // POV: binoculars | scope | eyes
+camera: { from: detail('sentinela.hero.weapon', 1.1), to: full('sentinela.hero') }
+camera: crane('selva', { yaw: 20 })                                                // grua final sempre olhando o assunto
+```
+
+- **Desvio de obstáculos:** a câmera não atravessa árvores, mato, paliçada nem personagens (aproxima, contorna ou sobe). Desligue num beat com `camera.avoid: false`.
+- **POV:** ignora o corpo do dono e o mato logo à frente; `fit` ajusta o zoom para o alvo caber no quadro.
+- **Exposição:** `camera.from/to.exposure` (por plano) e `env.exposure` (por cena). A noite sem visão noturna ganha "luar de cinema" automático (`env.moon`, 0..1, padrão 1).
+- Depuração: `window.__studio.camera(t)` mostra posição, direção, fov e obstáculos no eixo da lente.
+
 ## Novo tipo de entidade
 
 1. Schema em `src/episodes/schema.ts` (adicione ao `EntityDef`) e as ordens em `src/engine/actions.ts`.
