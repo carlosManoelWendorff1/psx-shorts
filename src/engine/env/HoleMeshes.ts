@@ -48,8 +48,9 @@ export class HoleMeshes {
   private meshFor(h: Hole) {
     let it = this.meshes.get(h.id);
     if (!it) {
-      const bowl = new THREE.Mesh(this.geos[h.kind], this.mat);
-      bowl.rotation.y = hash1(h.id * 3.1) * Math.PI;
+      // Cada buraco tem a própria malha: os vértices seguem o chão (encosta), não um plano reto.
+      const bowl = new THREE.Mesh(this.geos[h.kind].clone(), this.mat);
+      bowl.frustumCulled = false;
       this.scene.add(bowl);
       let mound: THREE.Mesh | undefined;
       if (h.mound) {
@@ -61,6 +62,20 @@ export class HoleMeshes {
       this.meshes.set(h.id, it);
     }
     return it;
+  }
+
+  /** Escreve a tigela no mundo: cada vértice desce `profundidade` a partir do chão original naquele ponto. */
+  private conform(bowl: THREE.Mesh, h: Hole, radius: number, depth: number): void {
+    const src = this.geos[h.kind].attributes.position as THREE.BufferAttribute;
+    const dst = bowl.geometry.attributes.position as THREE.BufferAttribute;
+    const a = spinOf(h.id), c = Math.cos(a), sn = Math.sin(a);
+    for (let i = 0; i < src.count; i++) {
+      const lx = src.getX(i) * radius, lz = src.getZ(i) * radius;
+      const x = h.x + lx * c + lz * sn, z = h.z - lx * sn + lz * c;
+      dst.setXYZ(i, x, this.terrain.baseAt(x, z) + src.getY(i) * depth, z);
+    }
+    dst.needsUpdate = true;
+    bowl.geometry.computeVertexNormals();
   }
 
   /** Atualiza malhas e os uniforms do recorte do chão. `cam` escolhe os buracos mais próximos se houver muitos. */
@@ -75,8 +90,7 @@ export class HoleMeshes {
       it.bowl.visible = vis;
       if (it.mound) it.mound.visible = vis;
       if (!vis) continue;
-      it.bowl.position.set(h.x, h.base, h.z);
-      it.bowl.scale.set(sz.radius, Math.max(0.02, sz.depth), sz.radius);
+      this.conform(it.bowl, h, sz.radius, Math.max(0.02, sz.depth));
       open.push({ h, r: sz.radius, d2: (h.x - cam.x) ** 2 + (h.z - cam.z) ** 2 });
       if (it.mound && h.mound) {
         const k = Math.sqrt(p) * (h.mound.size ?? 1);
@@ -115,6 +129,9 @@ export class HoleMeshes {
     this.fx.uHoleN.value = n;
   }
 }
+
+/** Ângulo fixo por buraco (quebra a simetria entre crateras). */
+const spinOf = (id: number) => hash1(id * 3.1) * Math.PI;
 
 /** Tigela normalizada (raio 1, profundidade 1) com o perfil do buraco; mais escura no fundo. */
 function bowlGeometry(kind: HoleKind): THREE.BufferGeometry {

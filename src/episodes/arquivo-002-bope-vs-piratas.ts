@@ -176,13 +176,22 @@ export default defineEpisode({
     },
     // ── 3 · RECONHECIMENTO (POV binóculo noturno) ───────────
     {
-      duration: 5,
+      duration: 3,
       overlay: 'binoculars',
-      caption: 'Primeiro, mapear: sentinelas, paiol de pólvora, onde dormem.',
+      caption: 'Primeiro, mapear.',
       mood: 'whisper',
       env: { fog: 0, night: 1, nv: 1, music: 0.35 },
       actions: cast({ opPraia: { poses: ['proneBinoculars', 'prone', 'prone', 'prone', 'prone', 'prone'] }, sentinelas: { pose: 'lookAround' }, galeao: { lanterns: true } }),
-      camera: { from: pov('opPraia.m0', 'galeao', { kind: 'binoculars', fit: 30 }), to: pov('opPraia.m0', 'sentinelas.u2', { kind: 'binoculars', fit: 4 }) },
+      camera: { from: pov('opPraia.m0', 'galeao', { kind: 'binoculars', fit: 34 }), to: pov('opPraia.m0', 'galeao', { kind: 'binoculars', fit: 26 }) },
+    },
+    {
+      duration: 6,
+      overlay: 'binoculars',
+      caption: 'Onde ficam as sentinelas... onde fica o paiol de pólvora... e onde eles dormem.',
+      mood: 'whisper',
+      env: { fog: 0, night: 1, nv: 1, music: 0.35 },
+      actions: cast({ opPraia: { poses: ['proneBinoculars', 'prone', 'prone', 'prone', 'prone', 'prone'] }, sentinelas: { pose: 'lookAround' }, galeao: { lanterns: true } }),
+      camera: { from: pov('opPraia.m0', 'sentinelas.u2', { kind: 'binoculars', fit: 5 }), to: pov('opPraia.m0', 'galeao.deck', { kind: 'binoculars', fit: 16 }) },
     },
     // ── 4 · ESTRATÉGIA 1 ─────────────────────────────────────
     {

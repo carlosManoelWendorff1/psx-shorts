@@ -27,6 +27,8 @@ const CAST = {
 };
 
 interface Shot {
+  /** Episódio de onde vem o cenário (padrão: o piloto). */
+  episode?: string;
   width: number;
   height: number;
   psxHeight: number;
@@ -116,6 +118,38 @@ const SHOTS: Record<string, Shot> = {
       rec(g, 60, 70, 1.4);
     },
   },
+  // Capa do Arquivo #002: os seis na praia, de costas, mirando o galeão em chamas na enseada.
+  'capa-002': {
+    episode: 'arquivo-002-bope-vs-piratas',
+    width: 1080, height: 1920, psxHeight: 640,
+    beat: {
+      duration: 1, caption: '', narration: '',
+      env: { night: 0.55, fog: -0.2 },
+      actions: {
+        ...Object.fromEntries(['capitao', 'sentinelas', 'dormindo', 'remadores1', 'remadores2', 'desembarque', 'rendidos'].map((id) => [id, { hidden: true }])),
+        galeao: { fire: 0.75, lanterns: true },
+        opFinal: { hidden: false, poses: ['aim', 'crouchAim', 'aim', 'aim', 'crouchAim', 'aim'] },
+      },
+      camera: { from: { look: 'opFinal', orbit: { dist: 7, yaw: 145, height: 1.6 }, fov: 62 }, shake: 0 },
+    },
+    draw: (g, w, h) => {
+      const top = g.createLinearGradient(0, 0, 0, h * 0.42);
+      top.addColorStop(0, 'rgba(0,0,0,0.85)');
+      top.addColorStop(1, 'rgba(0,0,0,0)');
+      g.fillStyle = top;
+      g.fillRect(0, 0, w, h * 0.42);
+      const bot = g.createLinearGradient(0, h * 0.62, 0, h);
+      bot.addColorStop(0, 'rgba(0,0,0,0)');
+      bot.addColorStop(1, 'rgba(0,0,0,0.85)');
+      g.fillStyle = bot;
+      g.fillRect(0, h * 0.62, w, h * 0.38);
+      title(g, w / 2, 250, 170, '6 vs 120');
+      subtitle(g, w / 2, 340, 58, 'BOPE × PIRATAS DO CARIBE');
+      title(g, w / 2, h - 330, 150, '7 DIAS');
+      subtitle(g, w / 2, h - 240, 58, 'NUMA ILHA');
+      rec(g, 60, 70, 1.4);
+    },
+  },
 };
 
 // Tipografia "fita VHS" (título, subtítulo, REC): compartilhada com o HUD em src/engine/vhsText.ts.
@@ -133,7 +167,7 @@ function vignette(g: CanvasRenderingContext2D, w: number, h: number, k: number) 
 const shot = SHOTS[kind];
 if (!shot) throw new Error(`Peça desconhecida: ${kind}`);
 const ep = Episode.parse({
-  ...base,
+  ...(shot.episode ? episodes[shot.episode] : base),
   width: shot.width,
   height: shot.height,
   psx: { height: shot.psxHeight },

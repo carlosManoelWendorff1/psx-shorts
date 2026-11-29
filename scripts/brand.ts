@@ -10,7 +10,8 @@ import { createServer } from 'vite';
 import { ROOT } from './lib/episode';
 import { findChrome } from './lib/chrome';
 
-const KINDS = ['avatar', 'logo', 'banner', 'capa'] as const;
+// `npm run brand -- capa-002` exporta só as peças pedidas.
+const KINDS = process.argv.slice(2).length ? process.argv.slice(2) : ['avatar', 'logo', 'banner', 'capa', 'capa-002'];
 const dir = resolve(ROOT, 'out/branding');
 mkdirSync(dir, { recursive: true });
 
