@@ -12,6 +12,8 @@
     "voice": "tsx scripts/voice.ts",
     "audio": "tsx scripts/audio.ts",
     "render": "tsx scripts/render.ts",
+    "preview": "tsx scripts/preview.ts",
+    "qa": "tsx scripts/qa.ts",
     "make": "tsx scripts/make.ts",
     "voices": "tsx scripts/voices.ts",
     "refs": "tsx scripts/refs.ts",
