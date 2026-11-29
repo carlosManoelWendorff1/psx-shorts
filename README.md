@@ -88,6 +88,17 @@ actions: {
 }
 ```
 
+## Terreno: buracos e interação com o ambiente
+
+- **Buracos de verdade** (`src/engine/env/terrain.ts`): covas de armadilha, buraco da fogueira dakota e crateras usam o mesmo sistema.
+  Numa entidade: `ctx.terrain.addHole({ x, z, radius, depth, kind: 'pit' | 'crater', progress: (t) => 0..1, mound, capped })`.
+  O chão é recortado na boca (shader), a cova tem paredes e fundo escuro, borda de terra solta e monte ao lado; enquanto `progress` sobe, voam torrões.
+  `ctx.heightAt(x, z)` já desce dentro dos buracos (quem passa numa cratera afunda nela).
+- Ordens: armadilhas `dug` / `covered` / `sprung` (âncora `traps.0.pit` = fundo da cova); fogueira `lit` e `dug` (opcional; sem `dug` o buraco já está pronto; âncora `fogo.pit`).
+- **Ambiente** (`src/engine/env/Env.ts`): mato e samambaias dobram quando alguém passa, poeira nos passos (mais forte em chão de terra/areia), ondas e respingos na água.
+  Esquadrões e exércitos pequenos (até 16) entram sozinhos. Outras entidades podem chamar, no `update`: `ctx.env.actor(id, x, z, vx, vz)`, `ctx.env.disturb(x, z, força, raio)`, `ctx.env.splash(x, z, t0, tamanho)`.
+- Teste visual: `npm run render -- teste-terreno`.
+
 ## Novo tipo de entidade
 
 1. Schema em `src/episodes/schema.ts` (adicione ao `EntityDef`) e as ordens em `src/engine/actions.ts`.

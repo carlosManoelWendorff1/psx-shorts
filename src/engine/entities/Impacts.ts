@@ -3,20 +3,31 @@ import type { ImpactsDef } from '../../episodes/schema';
 import { ImpactsAction, impactTimes, type Event } from '../actions';
 import { box } from '../models';
 import { hash1 } from '../rng';
+import type { Hole } from '../env/terrain';
 import type { BuildCtx, Entity, Frame } from './types';
 
 const CHUNKS = 18;
 const SMOKE = 6;
 const LIFE = 2.6;
 
-/** Explosões (morteiro/artilharia): clarão, terra voando, fumaça subindo, cratera e tremor de câmera. */
+/** Tempo para a cratera abrir depois da explosão (s). */
+const OPEN = 0.12;
+
+/**
+ * Explosões (morteiro/artilharia): clarão, terra voando, fumaça subindo, cratera de verdade no terreno
+ * (buraco do sistema env/terrain, com borda levantada) e tremor de câmera. Na água: respingo em vez de cratera.
+ * O lugar de cada explosão é decidido no primeiro quadro em que ela acontece e fica fixo
+ * (alvo fixo [x,y,z] = sempre igual; alvo em âncora que anda = vale a posição naquele quadro).
+ */
 export class Impacts implements Entity {
   readonly id: string;
   private readonly events: Event[];
   private readonly flash: THREE.InstancedMesh;
   private readonly dirt: THREE.InstancedMesh;
   private readonly smoke: THREE.InstancedMesh;
-  private readonly craters: THREE.InstancedMesh;
+  private readonly holes: Hole[];
+  private readonly spots: (THREE.Vector3 | null)[];
+  private readonly wet: boolean[];
   private readonly light = new THREE.PointLight('#ffb060', 0, 60, 1);
   private readonly m4 = new THREE.Matrix4();
   private readonly q = new THREE.Quaternion();
@@ -32,7 +43,11 @@ export class Impacts implements Entity {
     this.flash = this.inst(new THREE.IcosahedronGeometry(1, 0), ctx.mats.basic({ color: '#ffd27a', fog: false }), n);
     this.dirt = this.inst(box(0.5, 0.5, 0.5), ctx.mats.lambert({ color: '#3d2f1f' }), n * CHUNKS);
     this.smoke = this.inst(box(1, 1, 1), ctx.mats.lambert({ color: '#2b2b2b' }), n * SMOKE);
-    this.craters = this.inst(new THREE.CircleGeometry(2.2, 7).rotateX(-Math.PI / 2), ctx.mats.basic({ color: '#1c150e' }), Math.max(1, this.events.length));
+    this.holes = this.events.map((ev) =>
+      ctx.terrain.addHole({ x: 0, z: 0, radius: 1.9, depth: 0.85, kind: 'crater', digFx: false, progress: (t) => (t < ev.t ? 0 : Math.min(1, (t - ev.t) / OPEN)) }, false),
+    );
+    this.spots = this.events.map(() => null);
+    this.wet = this.events.map(() => false);
     ctx.scene.add(this.light);
   }
 
@@ -41,6 +56,22 @@ export class Impacts implements Entity {
     m.frustumCulled = false;
     this.ctx.scene.add(m);
     return m;
+  }
+
+  /** Onde a explosão `idx` caiu (decidido uma vez e guardado). */
+  private spot(idx: number, f: Frame): THREE.Vector3 {
+    let p = this.spots[idx];
+    if (!p) {
+      p = this.where(this.events[idx], f).clone();
+      p.y = this.ctx.terrain.baseAt(p.x, p.z); // chão antes de qualquer buraco
+      this.spots[idx] = p;
+      if (this.ctx.env.isWater(p.x, p.z)) {
+        this.wet[idx] = true;
+        p.y = this.ctx.env.waterY;
+        this.ctx.env.splash(p.x, p.z, this.events[idx].t, 2.2, `${this.id}#${idx}`);
+      } else this.ctx.terrain.place(this.holes[idx], p.x, p.z);
+    }
+    return p;
   }
 
   private where(ev: Event, f: Frame): THREE.Vector3 {
@@ -59,16 +90,14 @@ export class Impacts implements Entity {
 
     this.events.forEach((ev, idx) => {
       const age = f.t - ev.t;
-      // Cratera fica para sempre depois da explosão.
-      if (age >= 0) {
-        const c = this.where(ev, f);
-        this.m4.compose(this.v.set(c.x, c.y + 0.05, c.z), this.q.identity(), this.s.set(1, 1, 1));
-        this.craters.setMatrixAt(idx, this.m4);
-      } else this.craters.setMatrixAt(idx, zero);
-
-      if (age < 0 || age > LIFE || slot >= this.def.pool) return;
-      const c = this.where(ev, f).clone();
+      // A cratera (buraco no terreno) fica para sempre depois da explosão.
+      if (age < 0) return;
+      const c = this.spot(idx, f);
+      if (age > LIFE || slot >= this.def.pool) return;
       const i = slot++;
+      const wet = this.wet[idx];
+      // Onda de choque: o mato em volta deita.
+      if (age < 1.2) this.ctx.env.disturb(c.x, c.z, 2.5 * (1 - age / 1.2), 7);
 
       const fs = age < 0.25 ? 1.2 + age * 14 : 0;
       this.m4.compose(this.v.set(c.x, c.y + 1, c.z), this.q.identity(), this.s.set(fs, fs * 0.8, fs));
@@ -80,7 +109,7 @@ export class Impacts implements Entity {
         const vx = (hash1(sd) - 0.5) * 14, vz = (hash1(sd + 1) - 0.5) * 14, vy = 8 + hash1(sd + 2) * 12;
         const y = Math.max(0, vy * age - 12 * age * age);
         const landed = y === 0 && age > 0.2;
-        const sc = (landed ? 0.6 : 1) * (0.5 + hash1(sd + 3));
+        const sc = wet ? 0 : (landed ? 0.6 : 1) * (0.5 + hash1(sd + 3));
         this.e.set(age * 9 * hash1(sd + 4), age * 7, 0);
         this.m4.compose(this.v.set(c.x + vx * Math.min(age, 1.2), c.y + y, c.z + vz * Math.min(age, 1.2)), this.q.setFromEuler(this.e), this.s.set(sc, sc, sc));
         this.dirt.setMatrixAt(i * CHUNKS + k, this.m4);
@@ -104,6 +133,6 @@ export class Impacts implements Entity {
     hideRange(this.dirt, slot * CHUNKS, this.def.pool * CHUNKS);
     hideRange(this.smoke, slot * SMOKE, this.def.pool * SMOKE);
     this.light.intensity = light * 60;
-    for (const m of [this.flash, this.dirt, this.smoke, this.craters]) m.instanceMatrix.needsUpdate = true;
+    for (const m of [this.flash, this.dirt, this.smoke]) m.instanceMatrix.needsUpdate = true;
   }
 }
