@@ -21,6 +21,45 @@ npm run typecheck
 npm test
 ```
 
+## QA e preview rápido
+
+Ache problemas **antes** do render completo:
+
+```powershell
+npm run qa -- piloto-selva-vs-caravelas            # 3 quadros por beat (início/meio/fim)
+npm run qa -- piloto-selva-vs-caravelas --stills 1 --beats 3,5-7
+```
+
+Gera em `out/qa/<id>/`:
+
+- `contact.png` — mosaico com todos os beats (índice, tempo, título, legenda e problemas; borda vermelha = erro, amarela = aviso);
+- `beat-NN.png` — os quadros de cada beat em tamanho maior; `frames/` — os JPEGs crus;
+- `report.json` (para scripts) e `report.md` (para ler).
+
+O que ele acusa:
+
+| problema | como mede | gravidade |
+|---|---|---|
+| quadro quase preto / escuro | luminância média do centro do quadro 3D (sem HUD nem máscara) < 0,04 / < 0,10 | erro / aviso |
+| quadro uniforme / sem contraste | desvio da luminância < 0,02 / < 0,04 | erro / aviso |
+| câmera dentro de malha ou encostada | 26 raios curtos a partir da câmera + raio alvo → câmera | erro (< 0,12 m) / aviso (< 0,3 m) |
+| alvo tapado | raio câmera → alvo; obstáculo a menos de 3 m | aviso (mais longe: só no JSON) |
+| luneta/binóculo ilegível | um único objeto cobre ≥ 75% do centro, em beat com `overlay` | aviso |
+| âncora que não existe | resolve cada âncora citada na câmera e nas ações | erro |
+| legenda longa demais | ~17 caracteres/s contra o tempo em que ela fica na tela | aviso |
+| beat narrado sem voz | `voice.json` sem a fala ou arquivo faltando | erro |
+| loudness do `mix.wav` | filtro `ebur128` do ffmpeg; alvo −14 ±1 LUFS, pico ≤ −1 dBTP | aviso |
+
+Sai com código 1 se houver **erro** (avisos não falham). Em POV (`pos` é uma âncora, ex. `"selva.m2.eyes"`) a proximidade de malhas é esperada e não é acusada.
+Na página `?render=1`, `window.__studio.cameraReport(t)` devolve o mesmo relatório de câmera para depurar à mão.
+
+Para iterar numa cena sem renderizar tudo:
+
+```powershell
+npm run preview -- piloto-selva-vs-caravelas --beat 12      # metade da resolução, 15 fps → out/preview/
+npm run render  -- piloto-selva-vs-caravelas --beats 3,5-7  # qualidade final, só esses beats (com o áudio recortado)
+```
+
 ## Voz
 
 - Padrão: **Edge TTS** (grátis, sem chave), voz `pt-BR-AntonioNeural`. Outras: `pt-BR-FranciscaNeural`, `pt-BR-ThalitaMultilingualNeural`.
@@ -54,7 +93,8 @@ src/
     psx/                   vértices tremendo, textura afim, cor 15 bits, dithering, texturas procedurais
   audio/                   synth.ts (sons), cues.ts (o que toca e quando)
   ui/player.ts             player de desenvolvimento
-scripts/                   voice.ts, audio.ts, render.ts, make.ts
+  qa/                      estatísticas de quadro e diagnósticos de câmera (usados pelo `npm run qa`)
+scripts/                   voice.ts, audio.ts, render.ts, preview.ts, qa.ts, make.ts
 ```
 
 ## Escrevendo um episódio

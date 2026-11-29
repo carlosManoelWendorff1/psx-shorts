@@ -90,6 +90,14 @@ export class Engine {
     return [+v.x.toFixed(2), +v.y.toFixed(2), +v.z.toFixed(2)];
   }
 
+  /**
+   * Somente leitura, para o QA (`npm run qa`): cena, câmera, ponto para onde ela olha
+   * e o quadro 3D sem HUD. Chame depois de `renderAt(t)`. Não altere nada do que voltar.
+   */
+  inspect(): { scene: THREE.Scene; camera: THREE.PerspectiveCamera; look: THREE.Vector3; canvas: HTMLCanvasElement } {
+    return { scene: this.scene, camera: this.camera, look: this.look0.clone(), canvas: this.renderer.domElement };
+  }
+
   renderAt(t: number): void {
     const at = this.tl.at(t);
     const f: Frame = {
