@@ -16,7 +16,8 @@ import { defineEpisode, type Vec3 } from './schema';
 const LOOK_PIR = { head: 1.5, height: [0.92, 1.08] as [number, number], build: [0.95, 1.25] as [number, number], skin: ['#e3b68c', '#c9915f', '#a06a42', '#74482a', '#f0c9a4'], beard: 0.55, mustache: 0.6, helmet: 0.5, patch: 0.3, earring: 0.5 };
 const LOOK_OP = { head: 1.45, beard: 0.15, mustache: 0.3 };
 const PIR = { kind: 'army', unit: 'pirate', cols: 1, rows: 1, front: [0, 0, 0] as Vec3, yaw: 0, tabard: '#5b2a1a', trim: '#a3241f', torchEvery: 99, look: LOOK_PIR } as const;
-const DECK = 5.4;
+/** Convés principal: tábuas em y 5.3 no modelo, que fica 2.2 m afundado (calado). */
+const DECK = 3.1;
 
 const ARMIES = ['capitao', 'sentinelas', 'dormindo', 'remadores1', 'remadores2', 'desembarque', 'rendidos'];
 const SQUADS = ['opBote', 'opPraia', 'opForte', 'opMuro', 'sniper', 'flancoA', 'flancoB', 'nadadores', 'escaladores', 'opFinal'];
@@ -144,7 +145,7 @@ export default defineEpisode({
       caption: 'Eles chegam pela praia, de madrugada.',
       mood: 'whisper',
       env: { fog: 0, nv: 0, night: 1, music: 0.4 },
-      actions: cast({ preto: { to: [-23, 54] }, opBote: { ride: 'preto', pose: 'crouch' }, sentinelas: { pose: 'lookAround' } }),
+      actions: cast({ preto: { to: [-23, 54] }, opBote: { ride: 'preto', pose: 'sit' }, sentinelas: { pose: 'lookAround' } }),
       camera: { from: follow('preto', { dist: 13, yaw: 330, height: 3.5, fov: 42 }), to: follow('preto', { dist: 10, yaw: 290, height: 2.5, fov: 40 }), shake: 0.03 },
     },
     {

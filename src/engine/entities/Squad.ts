@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { DIM } from '../anim/skeleton';
 import type { SquadDef } from '../../episodes/schema';
 import { SquadAction } from '../actions';
 import { aimAt, combatAgenda, lastShotBefore, recoilOf, type ShotEvent } from '../combat';
@@ -164,8 +165,14 @@ export class Squad implements Entity {
         // Embarcado: assento i do bote, olhando para a proa.
         const seat = f.resolve(`${a.ride}.seat${i}`);
         const bow = f.resolve(`${a.ride}.bow`), stern = f.resolve(`${a.ride}.stern`);
-        x = seat.x; z = seat.z; rideY = seat.y - 0.5;
-        face = Math.atan2(bow.x - stern.x, bow.z - stern.z);
+        // Sentado na borda (tubo) olhando para dentro do bote: vira para a linha do meio.
+        const hx = bow.x - stern.x, hz = bow.z - stern.z, hl = Math.hypot(hx, hz) || 1;
+        const ux = hx / hl, uz = hz / hl;
+        const rx = seat.x - stern.x, rz = seat.z - stern.z;
+        const along = rx * ux + rz * uz;
+        const cx = stern.x + ux * along, cz = stern.z + uz * along;
+        x = seat.x; z = seat.z; rideY = seat.y - DIM.hipY + 0.12;
+        face = Math.atan2(cx - seat.x, cz - seat.z);
       }
       const ph = this.phases[i];
       const shot = firing ? (f.t * perMember + hash1(i * 3.1)) % 1 : 1;
