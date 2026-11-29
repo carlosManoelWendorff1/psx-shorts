@@ -27,9 +27,11 @@ export const B = {
   bino: 14,
   shovel: 15,
   ramrod: 16,
+  /** Objeto de mão: pistola (operadores), sabre (piratas), carga explosiva... */
+  prop: 17,
 } as const;
 export type BoneName = keyof typeof B;
-export const BONE_COUNT = 17;
+export const BONE_COUNT = 18;
 
 /** Medidas do esqueleto (antes da escala de altura/porte da pessoa). */
 export const DIM = {
@@ -52,8 +54,8 @@ export type V3 = [number, number, number];
 export type Frame = 'root' | 'pelvis' | 'torso' | 'head';
 /** Objetos podem também se prender à arma (ex.: vareta do arcabuz). */
 export type AttachFrame = Frame | 'weapon';
-export type ObjName = 'weapon' | 'bino' | 'shovel' | 'ramrod';
-export const OBJS: ObjName[] = ['weapon', 'bino', 'shovel', 'ramrod'];
+export type ObjName = 'weapon' | 'bino' | 'shovel' | 'ramrod' | 'prop';
+export const OBJS: ObjName[] = ['weapon', 'bino', 'shovel', 'ramrod', 'prop'];
 
 /** Objeto preso a um referencial: posição + rotação (Euler YXZ: guinada, arfagem, rolagem). */
 export interface Attach {
@@ -91,8 +93,9 @@ export interface Params {
   bino: Attach;
   shovel: Attach;
   ramrod: Attach;
+  prop: Attach;
   /** Visibilidade (0..1, aparece acima de 0.5). */
-  show: { bino: number; shovel: number; ramrod: number };
+  show: { bino: number; shovel: number; ramrod: number; prop: number };
   handL: HandTarget;
   handR: HandTarget;
 }
@@ -247,7 +250,7 @@ export function solveArm(S: THREE.Vector3, T: THREE.Vector3, pole: THREE.Vector3
 // ---------- solução completa ----------
 
 const _fr = newFrames();
-const _objs: Record<ObjName, THREE.Matrix4> = { weapon: new THREE.Matrix4(), bino: new THREE.Matrix4(), shovel: new THREE.Matrix4(), ramrod: new THREE.Matrix4() };
+const _objs: Record<ObjName, THREE.Matrix4> = { weapon: new THREE.Matrix4(), bino: new THREE.Matrix4(), shovel: new THREE.Matrix4(), ramrod: new THREE.Matrix4(), prop: new THREE.Matrix4() };
 const _pole = new THREE.Vector3();
 const SHOULDER_L = new THREE.Vector3(-DIM.shoulderX, DIM.shoulderY, 0);
 const SHOULDER_R = new THREE.Vector3(DIM.shoulderX, DIM.shoulderY, 0);
@@ -287,9 +290,11 @@ export function solve(p: Params, out: Solved): Solved {
   o[B.bino].copy(_objs.bino);
   o[B.shovel].copy(_objs.shovel);
   o[B.ramrod].copy(_objs.ramrod);
+  o[B.prop].copy(_objs.prop);
   if (p.show.bino < 0.5) o[B.bino].makeScale(0, 0, 0);
   if (p.show.shovel < 0.5) o[B.shovel].makeScale(0, 0, 0);
   if (p.show.ramrod < 0.5) o[B.ramrod].makeScale(0, 0, 0);
+  if (p.show.prop < 0.5) o[B.prop].makeScale(0, 0, 0);
 
   const arm = (sh: THREE.Vector3, t: HandTarget, u: number, f: number, h: number) => {
     _S.copy(sh).applyMatrix4(fr.torso);
@@ -311,8 +316,8 @@ const _frA = newFrames();
 const _frB = newFrames();
 const _ma = new THREE.Matrix4();
 const _mb = new THREE.Matrix4();
-const _objA: Record<ObjName, THREE.Matrix4> = { weapon: new THREE.Matrix4(), bino: new THREE.Matrix4(), shovel: new THREE.Matrix4(), ramrod: new THREE.Matrix4() };
-const _objB: Record<ObjName, THREE.Matrix4> = { weapon: new THREE.Matrix4(), bino: new THREE.Matrix4(), shovel: new THREE.Matrix4(), ramrod: new THREE.Matrix4() };
+const _objA: Record<ObjName, THREE.Matrix4> = { weapon: new THREE.Matrix4(), bino: new THREE.Matrix4(), shovel: new THREE.Matrix4(), ramrod: new THREE.Matrix4(), prop: new THREE.Matrix4() };
+const _objB: Record<ObjName, THREE.Matrix4> = { weapon: new THREE.Matrix4(), bino: new THREE.Matrix4(), shovel: new THREE.Matrix4(), ramrod: new THREE.Matrix4(), prop: new THREE.Matrix4() };
 
 function blendAttach(a: Attach, b: Attach, k: number, fa: Frames, fb: Frames): Attach {
   if (a.f === b.f && a.f !== 'weapon') return { f: a.f, p: lerp3(a.p, b.p, k), r: lerp3(a.r, b.r, k) };
@@ -361,7 +366,8 @@ export function blend(a: Params, b: Params, k: number): Params {
     bino: blendAttach(a.bino, b.bino, k, _frA, _frB),
     shovel: blendAttach(a.shovel, b.shovel, k, _frA, _frB),
     ramrod: blendAttach(a.ramrod, b.ramrod, k, _frA, _frB),
-    show: { bino: lerp(a.show.bino, b.show.bino, k), shovel: lerp(a.show.shovel, b.show.shovel, k), ramrod: lerp(a.show.ramrod, b.show.ramrod, k) },
+    prop: blendAttach(a.prop, b.prop, k, _frA, _frB),
+    show: { bino: lerp(a.show.bino, b.show.bino, k), shovel: lerp(a.show.shovel, b.show.shovel, k), ramrod: lerp(a.show.ramrod, b.show.ramrod, k), prop: lerp(a.show.prop, b.show.prop, k) },
     handL: blendHand(a.handL, b.handL, k, _frA, _frB),
     handR: blendHand(a.handR, b.handR, k, _frA, _frB),
   };

@@ -26,6 +26,8 @@ export interface Body {
   face: THREE.Vector3;
   /** Ponta do cano, no espaço da arma. */
   muzzle: THREE.Vector3;
+  /** Ponta do cano do objeto de mão (pistola), no espaço do objeto. */
+  propMuzzle?: THREE.Vector3;
 }
 
 function facePaintTex(skin: string) {
@@ -170,8 +172,14 @@ export function soldierBody(m: PsxMaterials, camo: string, tr: Traits, kit: Kit 
     mat: dark,
   });
   parts.push({ bone: B.bino, geo: merge([box(0.09, 0.09, 0.16, -0.06, 0, 0), box(0.09, 0.09, 0.16, 0.06, 0, 0), box(0.05, 0.04, 0.06, 0, 0, 0)]), mat: dark });
-  parts.push({ bone: B.shovel, geo: merge([box(0.045, 0.045, 0.85, 0, 0, 0.42), box(0.16, 0.045, 0.045, 0, 0, 0), box(0.22, 0.03, 0.26, 0, 0, 0.95)]), mat: dark });
-  return { parts, face: new THREE.Vector3(0, hy, faceZ), muzzle: new THREE.Vector3(0, 0.08, tatico ? 0.97 : 0.68) };
+  if (tatico) {
+    // No lugar da pá: a carga explosiva (bloco com fita e luz vermelha).
+    parts.push({ bone: B.shovel, geo: merge([box(0.34, 0.22, 0.12, 0, 0, 0), box(0.36, 0.04, 0.13, 0, 0.04, 0), box(0.06, 0.05, 0.04, 0.1, 0.06, 0.07)]), mat: m.lambert({ color: '#4a4f2c' }) });
+    parts.push({ bone: B.shovel, geo: box(0.035, 0.035, 0.03, 0.1, 0.06, 0.1), mat: m.basic({ color: '#ff2a1a' }) });
+  } else parts.push({ bone: B.shovel, geo: merge([box(0.045, 0.045, 0.85, 0, 0, 0.42), box(0.16, 0.045, 0.045, 0, 0, 0), box(0.22, 0.03, 0.26, 0, 0, 0.95)]), mat: dark });
+  // Pistola com supressor: punho na origem, cano em +z.
+  parts.push({ bone: B.prop, geo: merge([box(0.05, 0.07, 0.22, 0, 0.06, 0.07), box(0.045, 0.13, 0.065, 0, -0.02, -0.01), box(0.04, 0.04, 0.17, 0, 0.065, 0.26)]), mat: dark });
+  return { parts, face: new THREE.Vector3(0, hy, faceZ), muzzle: new THREE.Vector3(0, 0.08, tatico ? 0.97 : 0.68), propMuzzle: new THREE.Vector3(0, 0.065, 0.35) };
 }
 
 /**
@@ -261,6 +269,9 @@ export function pirateBody(m: PsxMaterials, o: { tabard: string; trim: string },
     { bone: B.weapon, geo: merge([box(0.08, 0.15, 0.4, 0, -0.03, -0.3), box(0.07, 0.08, 0.95, 0, 0.03, 0.48), box(0.06, 0.12, 0.1, 0, -0.04, 0.0)]), mat: wood },
     { bone: B.weapon, geo: merge([box(0.045, 0.045, 1.1, 0, 0.08, 0.55), box(0.03, 0.08, 0.07, 0.05, 0.1, -0.02), box(0.05, 0.03, 0.06, 0, 0.11, 1.08)]), mat: steel },
     { bone: B.ramrod, geo: box(0.022, 0.022, 0.9, 0, 0, 0), mat: wood },
+    // Sabre na mão (objeto de mão): punho na origem, lâmina curva em +z.
+    { bone: B.prop, geo: merge([box(0.05, 0.05, 0.14, 0, 0, -0.03), box(0.04, 0.03, 0.42, 0, 0.01, 0.27), box(0.04, 0.03, 0.36, 0, 0.04, 0.63).rotateX(-0.08)]), mat: steel },
+    { bone: B.prop, geo: merge([box(0.15, 0.1, 0.03, 0, 0, 0.05)]), mat: gold },
   ];
   return { parts, face: new THREE.Vector3(0, hy, faceZ), muzzle: new THREE.Vector3(0, 0.08, 1.1) };
 }

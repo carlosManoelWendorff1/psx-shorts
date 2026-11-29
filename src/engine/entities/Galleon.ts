@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import type { ShipDef } from '../../episodes/schema';
 import type { Hole } from '../env/terrain';
 import { FireFx } from '../fx/FireFx';
+import { box, merge } from '../models';
 import { galleon, galleonHalf, type GalleonModel } from '../navalModels';
 import { broadsideShots, explodeTime, fireLevel, GalleonAction, sinkLevel, type CannonShot } from '../navalActions';
 import { hash1 } from '../rng';
@@ -40,6 +41,9 @@ export class Galleon implements Entity {
   private readonly v = new THREE.Vector3();
   private readonly v2 = new THREE.Vector3();
   private readonly center = new THREE.Vector3();
+  private readonly charge = new THREE.Group();
+  private readonly led = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.05, 0.05), new THREE.MeshBasicMaterial({ color: '#ff2a1a' }));
+  private chargeAt = Infinity;
 
   constructor(def: ShipDef, private readonly ctx: BuildCtx) {
     this.id = def.id;
@@ -58,6 +62,17 @@ export class Galleon implements Entity {
       ctx.terrain.addHole({ x: 0, z: 0, radius: 1.7, depth: 0.75, kind: 'crater', digFx: false, progress: (t) => (t < s.land ? 0 : Math.min(1, (t - s.land) / 0.12)) }, false),
     );
     this.lands = this.shots.map(() => null);
+    // Carga explosiva no costado voltado para a ilha (bombordo, +x do modelo), à altura do paiol.
+    for (const b of ctx.tl.beats) {
+      const a = GalleonAction.parse(b.actions[def.id] ?? {});
+      if (typeof a.charge === 'number') { this.chargeAt = b.start + a.charge; break; }
+    }
+    const cz = 2, cy = 4.2, cx = galleonHalf(cz, cy) + 0.07;
+    this.charge.add(new THREE.Mesh(merge([box(0.12, 0.22, 0.34, 0, 0, 0), box(0.13, 0.04, 0.36, 0, 0.04, 0)]), ctx.mats.lambert({ color: '#4a4f2c' })));
+    this.led.position.set(0.07, 0.06, 0.1);
+    this.charge.add(this.led);
+    this.charge.position.set(cx, cy, cz);
+    this.model.group.add(this.charge);
     this.te = explodeTime(ctx.tl, def.id);
     const mag = this.model.points.magazine;
     this.blastAt = mag.clone().applyAxisAngle(new THREE.Vector3(0, 1, 0), def.rotY).add(this.base);
@@ -121,6 +136,10 @@ export class Galleon implements Entity {
     }
     this.lanternLight.intensity = lit ? 14 * glow * calm : 0;
     this.hull.localToWorld(this.lanternLight.position.copy(this.model.lanterns[1]).add(this.v.set(0, 0.4, -1.5)));
+
+    const te = explodeTime(f.tl, this.id) ?? Infinity;
+    this.charge.visible = t >= this.chargeAt && t < te;
+    this.led.visible = Math.floor(t * 2.5) % 2 === 0;
 
     this.cannons(f);
     this.burn(f, sink);
@@ -234,6 +253,7 @@ export class Galleon implements Entity {
     switch (name) {
       case 'flag': return local(P.flag);
       case 'deck': return local(P.deck);
+      case 'charge': this.root.updateMatrixWorld(true); return this.charge.getWorldPosition(new THREE.Vector3());
       case 'stern': return local(P.stern);
       case 'sail': return local(P.sail);
       case 'bow': return local(P.bow);

@@ -37,6 +37,8 @@ export const GalleonAction = ShipAction.extend({
   explode: z.number().optional(),
   /** Lanternas acesas (padrão: acesas à noite). */
   lanterns: z.boolean().optional(),
+  /** Carga explosiva presa no costado de bombordo, piscando: aparece neste segundo do beat e fica até a explosão. */
+  charge: z.number().optional(),
 });
 export type GalleonAction = z.infer<typeof GalleonAction>;
 

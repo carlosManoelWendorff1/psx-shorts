@@ -19,8 +19,8 @@ const PIR = { kind: 'army', unit: 'pirate', cols: 1, rows: 1, front: [0, 0, 0] a
 /** Convés principal: tábuas em y 5.3 no modelo, que fica 2.2 m afundado (calado). */
 const DECK = 3.1;
 
-const ARMIES = ['capitao', 'sentinelas', 'dormindo', 'remadores1', 'remadores2', 'desembarque', 'rendidos'];
-const SQUADS = ['opBote', 'opPraia', 'opForte', 'opMuro', 'sniper', 'flancoA', 'flancoB', 'nadadores', 'escaladores', 'opFinal'];
+const ARMIES = ['capitao', 'vigias', 'sentinelas', 'dormindo', 'remadores1', 'remadores2', 'desembarque', 'rendidos'];
+const SQUADS = ['abordagem', 'plantador', 'fuga', 'opBote', 'opPraia', 'opForte', 'opMuro', 'sniper', 'flancoA', 'flancoB', 'nadadores', 'escaladores', 'opFinal'];
 
 /** Cada beat diz só quem aparece; o resto fica escondido. */
 type Act = Record<string, unknown>;
@@ -71,6 +71,8 @@ export default defineEpisode({
     // ── Piratas ──
     { ...PIR, id: 'capitao', spots: [[9, 50, 200]], look: { ...LOOK_PIR, helmet: 1, beard: 1, patch: 1, earring: 1 } },
     { ...PIR, id: 'sentinelas', elevation: DECK, torchEvery: 1, spots: [[-6, 74, 180], [-2.5, 73.8, 180], [3, 74, 180], [7, 74, 170], [-4.5, 77.5, 190], [5.5, 77.5, 180]] },
+    // Vigias no convés (noite 5): partem para cima dos operadores de sabre.
+    { ...PIR, id: 'vigias', elevation: DECK, look: { ...LOOK_PIR, helmet: 0.3 }, spots: [[0.2, 76.6, 180], [3.4, 77.2, 195], [-2.6, 77.8, 165]] },
     { ...PIR, id: 'dormindo', spots: [[-3, 10, 90], [2.5, 8.5, 200], [4, 14, 250], [-2, 15.5, 30]] },
     { ...PIR, id: 'remadores1', spots: Array.from({ length: 10 }, (_, i) => [-8 + (i % 2), 68 + i]) },
     { ...PIR, id: 'remadores2', spots: Array.from({ length: 10 }, (_, i) => [8 + (i % 2), 68 + i]) },
@@ -93,6 +95,10 @@ export default defineEpisode({
     { id: 'flancoB', kind: 'squad', kit: 'tatico', patch: 'BOPE', pos: [16, 0, 49], facing: -1.75, defaultHidden: true, look: LOOK_OP, members: [[0, 0, 0], [0.8, 0, 1.6], [-0.6, 0, -1.6]] },
     { id: 'nadadores', kind: 'squad', kit: 'tatico', patch: 'BOPE', pos: [-7, -0.45, 62], absolute: true, facing: 0.6, defaultHidden: true, look: LOOK_OP, members: [[0, 0, 0], [-1.2, 0, -1.4]] },
     { id: 'escaladores', kind: 'squad', kit: 'tatico', patch: 'BOPE', pos: [1.5, 1.2, 70.6], absolute: true, facing: 0, defaultHidden: true, look: LOOK_OP, members: [[0, 0, 0], [1.3, 1.1, 0]] },
+    // Abordagem: os dois no convés, de pistola; o que planta a carga, pendurado no costado; a fuga a nado.
+    { id: 'abordagem', kind: 'squad', kit: 'tatico', patch: 'BOPE', pos: [1, DECK, 72.6], absolute: true, facing: 0, defaultHidden: true, look: LOOK_OP, members: [[0, 0, 0], [1.6, 0, -0.2]] },
+    { id: 'plantador', kind: 'squad', kit: 'tatico', patch: 'BOPE', pos: [2.45, 0.95, 70.75], absolute: true, facing: 0, defaultHidden: true, look: LOOK_OP, members: [[0, 0, 0]] },
+    { id: 'fuga', kind: 'squad', kit: 'tatico', patch: 'BOPE', pos: [1.5, -0.45, 68.5], absolute: true, facing: Math.PI + 0.4, defaultHidden: true, look: LOOK_OP, members: [[0, 0, 0], [1.4, 0, 0.8]] },
     { id: 'opFinal', kind: 'squad', kit: 'tatico', patch: 'BOPE', pos: [22, 0, 50], facing: -0.7, defaultHidden: true, look: LOOK_OP, members: SIX_LINE },
 
     {
@@ -353,12 +359,54 @@ export default defineEpisode({
       camera: { from: follow('nadadores.m0', { dist: 6, yaw: 220, height: 1.6, fov: 42 }), to: follow('nadadores.m0', { dist: 5, yaw: 250, height: 1.2, fov: 40 }) },
     },
     {
-      duration: 4.5,
-      caption: '...sobem pelo casco e plantam a carga.',
+      duration: 4,
+      caption: '...e sobem pelo casco, com o fuzil nas costas.',
       mood: 'whisper',
       env: { fog: 0, night: 1, nv: 0, music: 0.7 },
       actions: cast({ escaladores: { pose: 'climb' }, galeao: { lanterns: true } }),
       camera: { from: wide('escaladores', { dist: 7, yaw: 200, height: 0.5, fov: 42 }), to: wide('escaladores', { dist: 5.5, yaw: 160, height: 1.8, fov: 40 }) },
+    },
+    // ── 14b · LUTA NO CONVÉS ────────────────────────────────
+    {
+      duration: 5.5,
+      card: { title: 'Técnica · Abordagem', text: 'Pistola com supressor no convés' },
+      caption: 'No convés, três vigias. Sabre contra pistola com silenciador.',
+      mood: 'tense',
+      env: { fog: 0, night: 1, nv: 0, music: 0.8 },
+      stats: { pn: [100, 97] },
+      actions: cast({
+        galeao: { lanterns: true },
+        vigias: { pose: 'sabre', torches: false },
+        abordagem: { pose: 'pistolAim', firing: true, silent: true, engage: 'vigias', kills: 3, cadence: 0.9, delay: 1.4 },
+      }),
+      camera: { from: wide('abordagem.m0', { dist: 4.2, yaw: 200, height: 1.2, fov: 46 }), to: wide('vigias.u0', { dist: 6, yaw: 150, height: 1.8, fov: 46 }), shake: 0.03 },
+    },
+    {
+      duration: 4,
+      caption: 'Não deu tempo nem de gritar.',
+      mood: 'whisper',
+      env: { fog: 0, night: 1, nv: 0, music: 0.6 },
+      actions: cast({ galeao: { lanterns: true }, vigias: { pose: 'sabre', torches: false }, abordagem: { pose: 'pistolAim', face: 300 } }),
+      camera: { from: closeup('abordagem.m0', { shot: 'bust', side: 25 }), to: wide('abordagem', { dist: 7, yaw: 230, height: 2.6, fov: 44 }) },
+    },
+    // ── 14c · A CARGA (zoom) ────────────────────────────────
+    {
+      duration: 5,
+      caption: 'A carga vai no costado, bem na altura do paiol de pólvora.',
+      mood: 'whisper',
+      env: { fog: 0, night: 1, nv: 0, music: 0.7 },
+      actions: cast({ galeao: { lanterns: true, charge: 1.8 }, plantador: { pose: 'plant' } }),
+      camera: { from: wide('plantador.m0', { dist: 3.6, yaw: 235, height: 0.6, fov: 42 }), to: { look: 'galeao.charge', orbit: { dist: 1.5, yaw: 245, height: 0.25 }, fov: 34 }, avoid: false },
+    },
+    // ── 14d · FUGA ──────────────────────────────────────────
+    {
+      duration: 5,
+      caption: 'Luz vermelha piscando. E todo mundo nadando para longe.',
+      mood: 'tense',
+      env: { fog: 0, night: 1, nv: 0, music: 0.85 },
+      sfx: [{ sound: 'riser', at: 2, gain: 0.6 }],
+      actions: cast({ galeao: { lanterns: true }, fuga: { pose: 'swim', move: [-5, -9] } }),
+      camera: { from: { look: 'galeao.charge', orbit: { dist: 1.7, yaw: 235, height: 0.3 }, fov: 32 }, to: follow('fuga.m0', { dist: 7, yaw: 20, height: 2.2, fov: 46 }), avoid: false },
     },
     // ── 15 · EXPLOSÃO ───────────────────────────────────────
     {

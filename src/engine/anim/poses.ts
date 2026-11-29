@@ -113,7 +113,9 @@ export function base(c: AnimCtx): Params {
     bino: binoAttach(c),
     shovel: { f: 'torso', p: [0.2, 0.3, -0.3], r: [0, 0, 0] },
     ramrod: { f: 'weapon', p: [0, -0.075, 0.42], r: [0, 0, 0] },
-    show: { bino: 0, shovel: 0, ramrod: c.w.kind === 'arquebus' ? 1 : 0 },
+    // Objeto de mão guardado no coldre/cintura direita (aparece só nas poses que o usam).
+    prop: { f: 'pelvis', p: [0.34, 0.02, 0.04], r: [-PI / 2, 0, 0] },
+    show: { bino: 0, shovel: 0, ramrod: c.w.kind === 'arquebus' ? 1 : 0, prop: 0 },
     handL: gripL(c),
     handR: gripR(),
   };
@@ -629,6 +631,50 @@ export const POSE_LIB: Record<string, PoseFn> = {
     p.weapon = shouldered({ ...c, aimPitch: (c.aimPitch ?? 0) - 0.25 }, 0.6);
     p.handR = gripR([1, -0.4, -0.3]);
     p.handL = gripL(c, [-0.2, -1, 0]);
+    return p;
+  },
+  /** Pistola nas duas mãos, à altura dos olhos (fuzil nas costas). Mira com aimYaw/aimPitch. */
+  pistolAim: (c) => {
+    const p = slung(base(c), c);
+    const yaw = c.aimYaw ?? 0, pitch = c.aimPitch ?? 0, rc = c.recoil ?? 0;
+    p.legL = [-0.2, 0.14, 0.2];
+    p.legR = [0.15, -0.1, 0.15];
+    p.torso = [0.08, yaw * 0.6, 0];
+    p.head = [0.05, yaw * 0.3, 0];
+    p.show.prop = 1;
+    p.prop = { f: 'pelvis', p: [0.05 + Math.sin(yaw) * 0.55, 0.98 + Math.sin(-pitch) * 0.4 + rc * 0.04, 0.2 + Math.cos(yaw) * 0.42], r: [-pitch - rc * 0.35, yaw, 0] };
+    p.handR = at('prop', [0, -0.02, 0], [1, -0.6, -0.4]);
+    p.handL = at('prop', [-0.035, -0.035, 0.02], [-1, -0.6, -0.2]);
+    return p;
+  },
+  /** Plantando a carga numa parede/casco à frente: agachado, as duas mãos empurram o bloco. */
+  plant: (c) => {
+    const p = slung(base(c), c);
+    p.legL = [-0.7, 0.14, 1.1];
+    p.legR = [-0.3, -0.1, 0.8];
+    p.shift = [0, -0.2, 0];
+    p.torso = [0.25, 0, 0];
+    p.head = [0.1, 0, 0];
+    const k = smooth(clamp01(c.tau / 1.6));
+    p.show.shovel = 1;
+    p.shovel = { f: 'torso', p: [0, 0.55, lerp(0.35, 0.62, k)], r: [0, 0, 0] };
+    p.handR = at('shovel', [0.14, 0, -0.04], [1, -0.6, -0.4]);
+    p.handL = at('shovel', [-0.14, 0, -0.04], [-1, -0.6, -0.4]);
+    return p;
+  },
+  /** Pirata atacando de sabre: ergue acima do ombro e corta na diagonal, em ciclo. Mosquete nas costas. */
+  sabre: (c) => {
+    const p = slung(base(c), c);
+    p.show.prop = 1;
+    p.show.ramrod = 0;
+    const u = frac((c.t + c.ph) / 1.3);
+    const k = keys(u, [[0, [0]], [0.45, [0]], [0.62, [1]], [0.8, [1]], [1, [0]]])[0];
+    p.prop = { f: 'torso', p: [lerp(0.45, -0.1, k), lerp(1.1, 0.35, k), lerp(-0.05, 0.5, k)], r: [lerp(-1.2, 1.3, k), lerp(0.2, -0.5, k), 0] };
+    p.handR = at('prop', [0, 0, 0], [1, -0.3, -0.6]);
+    p.torso = [lerp(-0.05, 0.25, k), lerp(0.35, -0.3, k), 0];
+    p.head = [-0.1, lerp(-0.2, 0.2, k), 0];
+    p.legL = [-0.45, 0.12, 0.25];
+    p.legR = [0.3, -0.1, 0.15];
     return p;
   },
   startled,

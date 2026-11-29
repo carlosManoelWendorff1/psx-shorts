@@ -457,7 +457,8 @@ export class Army implements Entity {
       mix = { from: bp.prev, to: bp.pose, k: bp.prev === bp.pose ? 1 : k, tauFrom: Math.max(0, t - bp.prevStart - stagger) };
       // Susto (alguém caiu perto, ou levou um tiro de raspão): encolhe, vira e ergue a arma; depois volta.
       const st = this.startles[i];
-      if (st?.length) {
+      // Quem está atacando de sabre não para para se assustar.
+      if (st?.length && bp.pose !== 'sabre') {
         let s0 = -Infinity;
         for (const v of st) if (v <= t) s0 = v;
         const age = t - s0;

@@ -256,6 +256,11 @@ export class Squad implements Entity {
   private readonly mz = new THREE.Vector3();
   private readonly dz = new THREE.Vector3();
 
+  /** Arma em uso: a pistola (objeto de mão) nas poses de pistola, senão o fuzil. */
+  private gun(r: Rig, mix: PoseMix): { obj: THREE.Object3D; mz: THREE.Vector3 } {
+    return mix.to === 'pistolAim' ? { obj: r.prop, mz: r.propMuzzle } : { obj: r.weapon, mz: r.muzzle };
+  }
+
   private aimMember(f: Frame, r: Rig, i: number, evs: ShotEvent[]): void {
     const st = this.state[i];
     const aim = aimAt(evs, f.t);
@@ -281,8 +286,9 @@ export class Squad implements Entity {
       r.root.updateMatrixWorld(true);
       if (it === 2) break;
       // Tudo no espaço do modelo: boca do cano, direção do cano e o alvo.
-      const W = r.weapon.matrix;
-      this.mz.copy(r.muzzle).applyMatrix4(W);
+      const g = this.gun(r, st.mix);
+      const W = g.obj.matrix;
+      this.mz.copy(g.mz).applyMatrix4(W);
       this.dz.setFromMatrixColumn(W, 2).normalize();
       const v = this.tmp.copy(P).applyMatrix4(this.inv.copy(r.root.matrixWorld).invert()).sub(this.mz);
       yaw += angleDiff(Math.atan2(this.dz.x, this.dz.z), Math.atan2(v.x, v.z));
@@ -291,8 +297,12 @@ export class Squad implements Entity {
       pitch = Math.max(-0.9, Math.min(0.9, pitch));
     }
     // Balas em voo: saem da boca do cano e andam AO LONGO do cano até o alvo.
-    const mw = r.weapon.localToWorld(this.mz.copy(r.muzzle));
-    const dw = this.dz.set(0, 0, 1).transformDirection(r.weapon.matrixWorld);
+    const g = this.gun(r, st.mix);
+    const mw = g.obj.localToWorld(this.mz.copy(g.mz));
+    const dw = this.dz.set(0, 0, 1).transformDirection(g.obj.matrixWorld);
+    // Clarão na boca da arma em uso (pistola ou fuzil).
+    const fl = this.flashes[i];
+    if (fl.parent !== g.obj) { g.obj.add(fl); fl.position.copy(g.mz).add(new THREE.Vector3(0, 0, 0.12)); fl.scale.setScalar(g.obj === r.prop ? 0.3 : 0.45); }
     for (const e of evs) {
       if (f.t < e.t || f.t > Math.max(e.hitAt, e.t + 0.034)) continue;
       const end = e.hit ? this.aimQ.copy(f.resolve(e.aim)) : this.aimQ.set(e.to[0], this.ctx.heightAt(e.to[0], e.to[2]), e.to[2]);

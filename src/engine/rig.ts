@@ -24,6 +24,9 @@ export interface Rig {
   weapon: THREE.Group;
   binoculars: THREE.Group;
   shovel: THREE.Group;
+  /** Objeto de mão (pistola) e a ponta do seu cano. */
+  prop: THREE.Group;
+  propMuzzle: THREE.Vector3;
   /** Ponta do cano, no espaço da arma. */
   muzzle: THREE.Vector3;
   /** Centro do rosto, no espaço da cabeça. */
@@ -64,6 +67,8 @@ export function rigFromBody(body: Body, spec: WeaponSpec, H: number, tr: { build
     weapon: bones[B.weapon],
     binoculars: bones[B.bino],
     shovel: bones[B.shovel],
+    prop: bones[B.prop],
+    propMuzzle: (body.propMuzzle ?? new THREE.Vector3(0, 0, 0.3)).clone(),
     muzzle: body.muzzle.clone(),
     face: body.face.clone(),
     spec,
