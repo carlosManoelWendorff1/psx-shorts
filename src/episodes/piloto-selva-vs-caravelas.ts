@@ -393,6 +393,7 @@ export default defineEpisode({
       checkpoint: true,
       caption: 'No acampamento, a comida apodrece. Febre e malária derrubam mais homens que as balas.',
       mood: 'calm',
+      score: 'sad',
       env: { fog: 0.35, music: 0.45 },
       stats: { food: [70, 15], health: [85, 35], ptn: [186, 150] },
       actions: { pt: { hidden: true }, patrulha: { hidden: true }, fort: { built: 1 }, selva: { pose: 'walk', move: [0, 40] } },

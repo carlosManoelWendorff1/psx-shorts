@@ -4,31 +4,9 @@
  */
 import { Rng } from '../engine/rng';
 
-export const SR = 48000;
-export type Buf = Float32Array;
-
-const TAU = Math.PI * 2;
-
-function buf(seconds: number): Buf {
-  return new Float32Array(Math.ceil(seconds * SR));
-}
-
-/** Filtro passa-baixa de um polo, in-place. `cut` em Hz (pode variar por amostra). */
-function lowpass(b: Buf, cut: number | ((i: number) => number)): Buf {
-  let y = 0;
-  for (let i = 0; i < b.length; i++) {
-    const c = typeof cut === 'number' ? cut : cut(i);
-    const a = 1 - Math.exp((-TAU * c) / SR);
-    y += a * (b[i] - y);
-    b[i] = y;
-  }
-  return b;
-}
-function highpass(b: Buf, cut: number): Buf {
-  const lp = lowpass(Float32Array.from(b), cut);
-  for (let i = 0; i < b.length; i++) b[i] -= lp[i];
-  return b;
-}
+export { SR, type Buf } from './dsp';
+import { buf, highpass, lowpass, SR, TAU, type Buf } from './dsp';
+import { armorClatter, armorJingle, bodyFall, brush, crawlRustle, footstep, leaves, shovel, suppressedShot, trapSpring } from './foley';
 
 /** Tiro de fuzil. `heavy` = canhão/metralhadora pesada. */
 export function shot(seed: number, heavy = false): Buf {
@@ -212,44 +190,19 @@ export function voiceChain(b: Buf): Buf {
 
 export const SOUNDS = { portal, explosion, horn, whoosh, impact, radio, riser, boom } as const;
 
-/**
- * Trilha sombria: drone em lá menor + vento; com intensidade alta entra um pulso de tambor (90 bpm)
- * e, no máximo, um tom de taiko nos contratempos.
- */
-export function music(duration: number, intensityAt: (t: number) => number, seed = 1): Buf {
-  const rng = new Rng(seed);
-  const b = buf(duration);
-  const notes = [55, 82.41, 110, 130.81];
-  const beat = 60 / 90;
-  let wind = 0;
-  let windLp = 0;
-  for (let i = 0; i < b.length; i++) {
-    const t = i / SR;
-    const I = intensityAt(t);
-    // Drone (soma de harmônicos, como uma serra suave).
-    let d = 0;
-    for (let n = 0; n < notes.length; n++) {
-      const f = notes[n] * (1 + 0.002 * Math.sin(TAU * 0.07 * t + n));
-      const trem = 0.6 + 0.4 * Math.sin(TAU * (0.11 + n * 0.03) * t + n * 1.7);
-      for (let k = 1; k <= 4; k++) d += (Math.sin(TAU * f * k * t) / (k * k)) * trem;
-    }
-    // Agudo fantasmagórico quando calmo.
-    const ghost = (Math.sin(TAU * 880 * t) + Math.sin(TAU * 883.5 * t)) * 0.03 * (1 - I) * (0.5 + 0.5 * Math.sin(TAU * 0.05 * t));
-    // Vento.
-    wind = rng.next() * 2 - 1;
-    windLp += 0.004 * (wind - windLp);
-    const windS = windLp * 3 * (0.6 + 0.4 * Math.sin(TAU * 0.09 * t));
-    // Percussão.
-    let perc = 0;
-    if (I > 0.45) {
-      const tb = t % beat;
-      perc += Math.sin(TAU * (45 + 90 * Math.exp(-tb * 30)) * tb) * Math.exp(-tb * 9) * Math.min(1, (I - 0.45) * 4);
-      if (I > 0.75) {
-        const to = (t + beat / 2) % beat;
-        perc += Math.sin(TAU * 95 * to) * Math.exp(-to * 14) * 0.5 * Math.min(1, (I - 0.75) * 5);
-      }
-    }
-    b[i] = d * 0.07 * (0.6 + I * 0.6) + ghost + windS * 0.35 + perc * 0.55;
-  }
-  return b;
-}
+/** Sons de foley (cues automáticas), por nome. */
+export const FOLEY_SOUNDS = {
+  suppressed: (s: number) => suppressedShot(s),
+  step: (s: number) => footstep(s),
+  runStep: (s: number) => footstep(s + 500, true),
+  heavyStep: (s: number) => footstep(s + 900, false, true),
+  crawl: crawlRustle,
+  brush,
+  shovel,
+  leaves,
+  trap: trapSpring,
+  bodyfall: (s: number) => bodyFall(s),
+  armor: armorClatter,
+  jingle: armorJingle,
+} as const;
+

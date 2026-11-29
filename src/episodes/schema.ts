@@ -80,6 +80,14 @@ export type SoundName = z.infer<typeof SoundName>;
 export const Mood = z.enum(['calm', 'tense', 'urgent', 'whisper', 'epic']);
 export type Mood = z.infer<typeof Mood>;
 
+/** Ambiente sonoro (camada contínua): selva, cidade à noite, campo aberto com vento, ou nada. */
+export const AmbienceBed = z.enum(['jungle', 'town', 'field', 'none']);
+export type AmbienceBed = z.infer<typeof AmbienceBed>;
+
+/** Seção da trilha: calma, tensão, ação, épica, triste, ou silêncio. */
+export const ScoreSection = z.enum(['calm', 'tension', 'action', 'epic', 'sad', 'none']);
+export type ScoreSection = z.infer<typeof ScoreSection>;
+
 /** Uma voz: serviço + id da voz + ajustes. */
 export const VoiceSpec = z.object({
   provider: z.enum(['edge', 'elevenlabs', 'local']).optional(),
@@ -151,8 +159,18 @@ export const Beat = z.object({
   voice: z.object({ name: z.string().optional(), rate: z.string().optional(), pitch: z.string().optional() }).optional(),
   /** Quem fala neste beat: uma chave de `audio.cast` (ex.: "baiano"). Sem isso, fala o narrador. */
   speaker: z.string().optional(),
-  /** Clima da fala: muda velocidade, tom e volume. */
+  /** Clima da fala: muda velocidade, tom e volume. Também escolhe a seção da trilha (se `score` faltar). */
   mood: Mood.optional(),
+  /** Seção da trilha neste beat. Sem isso: vem do `mood` e de `env.music`. */
+  score: ScoreSection.optional(),
+  /**
+   * Ajustes do ambiente sonoro neste beat (valores ausentes herdam do beat anterior):
+   * `bed` troca o bioma, `rain` = chuva fina 0..1, `river` = rio perto 0..1 só neste beat (sem isso, estimado pela câmera),
+   * `level` = volume do ambiente (1 = normal, 0 = mudo).
+   */
+  ambience: z
+    .object({ bed: AmbienceBed.optional(), rain: Range.optional(), river: Range.optional(), level: Range.optional() })
+    .optional(),
   /** Preenchido pelo gerador de voz: duração da fala deste beat. */
   voiceDuration: z.number().optional(),
 });
@@ -469,7 +487,16 @@ export const Audio = z
     /** Elenco: voz de cada personagem, por nome (usado com `beat.speaker`). Pode misturar Edge e ElevenLabs. */
     cast: z.record(z.string(), VoiceSpec).default({}),
     music: z.boolean().default(true),
-    volume: z.object({ voice: z.number().default(1), sfx: z.number().default(0.4), music: z.number().default(0.35) }).default({}),
+    /** Volumes relativos à voz (padrões = equilíbrio de referência; 2× ≈ +6 dB). */
+    volume: z
+      .object({ voice: z.number().default(1), sfx: z.number().default(0.4), music: z.number().default(0.35), ambience: z.number().default(0.35) })
+      .default({}),
+    /** Bioma do ambiente sonoro. Sem isso: selva se `world.trees.style` = jungle, cidade se houver `town`, senão campo. */
+    ambience: AmbienceBed.optional(),
+    /** Chuva fina de fundo no episódio todo, 0..1 (cada beat pode mudar com `ambience.rain`). */
+    rain: z.number().default(0),
+    /** Alvo de loudness do mix final (padrão das plataformas: −14 LUFS, pico verdadeiro −1 dBTP). */
+    loudness: z.object({ target: z.number().default(-14), truePeak: z.number().default(-1) }).default({}),
   })
   .default({});
 
