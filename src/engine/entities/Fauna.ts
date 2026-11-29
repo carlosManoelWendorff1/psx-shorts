@@ -8,7 +8,7 @@ import { hashString, Rng } from '../rng';
 import type { BuildCtx, Entity, Frame } from './types';
 
 type Kind = FaunaDef['species'][number]['type'];
-type Anim = 'flapL' | 'flapR' | 'tail' | 'legsA' | 'legsB' | 'head' | 'arms';
+type Anim = 'flapL' | 'flapR' | 'tail' | 'legsA' | 'legsB' | 'head' | 'arms' | 'armL' | 'armR';
 
 interface PartSpec {
   geo: THREE.BufferGeometry;
@@ -62,7 +62,8 @@ function speciesParts(type: Kind, m: PsxMaterials): PartSpec[] {
         { geo: merge([box(0.45, 0.6, 0.35, 0, 0.55, 0), box(0.38, 0.36, 0.36, 0, 1.05, 0.05), box(0.1, 0.12, 0.08, -0.22, 1.1, 0.05), box(0.1, 0.12, 0.08, 0.22, 1.1, 0.05)]), mat: fur },
         { geo: merge([box(0.26, 0.2, 0.06, 0, 1.0, 0.24), box(0.16, 0.08, 0.06, 0, 0.92, 0.27)]), mat: m.lambert({ color: '#c09a78' }) }, // cara
         ...eyePair(m, 0.06, 1.07, 0.275, 0.07),
-        { geo: merge([box(0.13, 0.55, 0.13, -0.3, 0.55, 0.05), box(0.13, 0.55, 0.13, 0.3, 0.55, 0.05)]), mat: fur, anim: { type: 'arms', pivot: [0, 0.8, 0.05] } },
+        { geo: merge([box(0.13, 0.55, 0.13, -0.3, 0.55, 0.05), box(0.1, 0.1, 0.12, -0.3, 0.24, 0.07)]), mat: fur, anim: { type: 'armL', pivot: [-0.3, 0.8, 0.05] } },
+        { geo: merge([box(0.13, 0.55, 0.13, 0.3, 0.55, 0.05), box(0.1, 0.1, 0.12, 0.3, 0.24, 0.07)]), mat: fur, anim: { type: 'armR', pivot: [0.3, 0.8, 0.05] } },
         { geo: merge([box(0.14, 0.4, 0.14, -0.14, 0.15, 0.05), box(0.14, 0.4, 0.14, 0.14, 0.15, 0.05)]), mat: fur },
         { geo: merge([box(0.08, 0.08, 0.7, 0, 0.35, -0.45), box(0.08, 0.5, 0.08, 0, 0.6, -0.8)]), mat: fur, anim: { type: 'tail', pivot: [0, 0.35, -0.15] } },
       ];
@@ -108,8 +109,11 @@ function speciesParts(type: Kind, m: PsxMaterials): PartSpec[] {
         { geo: box(0.32, 0.22, 0.16, 0, 0.92, 1.46), mat: m.lambert({ color: '#e8d8b0' }) }, // focinho
         { geo: box(0.1, 0.07, 0.04, 0, 0.98, 1.55), mat: m.basic({ color: '#2a1a14' }) }, // nariz
         { geo: merge([box(0.1, 0.07, 0.02, -0.15, 1.12, 1.46), box(0.1, 0.07, 0.02, 0.15, 1.12, 1.46)]), mat: m.basic({ color: '#f0d040', fog: false }) }, // olhos que brilham
-        { geo: merge([box(0.2, 0.6, 0.2, -0.24, 0.3, 0.7), box(0.2, 0.6, 0.2, 0.24, 0.3, -0.7)]), mat: coat, anim: { type: 'legsA', pivot: [0, 0.6, 0] } },
-        { geo: merge([box(0.2, 0.6, 0.2, 0.24, 0.3, 0.7), box(0.2, 0.6, 0.2, -0.24, 0.3, -0.7)]), mat: coat, anim: { type: 'legsB', pivot: [0, 0.6, 0] } },
+        // Uma junta por pata (ombro/quadril); patas em diagonal andam juntas.
+        { geo: box(0.2, 0.62, 0.2, -0.24, 0.3, 0.7), mat: coat, anim: { type: 'legsA', pivot: [-0.24, 0.62, 0.7] } },
+        { geo: box(0.2, 0.62, 0.2, 0.24, 0.3, -0.7), mat: coat, anim: { type: 'legsA', pivot: [0.24, 0.62, -0.7] } },
+        { geo: box(0.2, 0.62, 0.2, 0.24, 0.3, 0.7), mat: coat, anim: { type: 'legsB', pivot: [0.24, 0.62, 0.7] } },
+        { geo: box(0.2, 0.62, 0.2, -0.24, 0.3, -0.7), mat: coat, anim: { type: 'legsB', pivot: [-0.24, 0.62, -0.7] } },
         { geo: merge([box(0.12, 0.12, 0.8, 0, 1.0, -1.35).rotateX(0.35), box(0.1, 0.1, 0.5, 0, 0.62, -1.85)]), mat: coat, anim: { type: 'tail', pivot: [0, 1.05, -0.95] } },
       ];
     }
@@ -151,60 +155,131 @@ export class Fauna implements Entity {
     }
   }
 
+  /** Estado de animação do bicho neste quadro (preenchido por espécie em `update`). */
+  private st = { gait: 0, walking: false, gaitAmp: 0.45, flap: 1, armL: 0, armR: 0, head: 0, tail: 1 };
+
   /** Rotação local de uma parte articulada. */
-  private animate(type: Anim, t: number, ph: number, walking: boolean): THREE.Euler {
+  private animate(type: Anim, t: number, ph: number): THREE.Euler {
+    const st = this.st;
     switch (type) {
-      case 'flapL': return this.e.set(0, 0, Math.sin(t * 11 + ph) * 0.7);
-      case 'flapR': return this.e.set(0, 0, -Math.sin(t * 11 + ph) * 0.7);
-      case 'tail': return this.e.set(0, Math.sin(t * 1.4 + ph) * 0.3, 0);
-      case 'legsA': return this.e.set(walking ? Math.sin(t * 6 + ph) * 0.45 : 0, 0, 0);
-      case 'legsB': return this.e.set(walking ? -Math.sin(t * 6 + ph) * 0.45 : 0, 0, 0);
-      case 'head': return this.e.set(Math.max(0, Math.sin(t * 0.6 + ph)) * 0.6, 0, 0);
+      case 'flapL': return this.e.set(0, 0, Math.sin(t * 11 + ph) * 0.7 * st.flap + (1 - st.flap) * 0.08);
+      case 'flapR': return this.e.set(0, 0, -Math.sin(t * 11 + ph) * 0.7 * st.flap - (1 - st.flap) * 0.08);
+      case 'tail': return this.e.set(0, Math.sin(t * 1.4 + ph) * 0.3 * st.tail, 0);
+      // Passada pela distância andada (`gait`): as patas não patinam e param quando o bicho para.
+      case 'legsA': return this.e.set(st.walking ? Math.sin(st.gait) * st.gaitAmp : 0, 0, 0);
+      case 'legsB': return this.e.set(st.walking ? -Math.sin(st.gait) * st.gaitAmp : 0, 0, 0);
+      case 'head': return this.e.set(st.head, 0, 0);
       case 'arms': return this.e.set(Math.sin(t * 2 + ph) * 0.5, 0, 0);
+      case 'armL': return this.e.set(st.armL, 0, 0);
+      case 'armR': return this.e.set(st.armR, 0, 0);
     }
   }
 
   update(f: Frame): void {
     const a = FaunaAction.parse(f.tl.action(this.id, f.t));
     const t = f.t;
+    const st = this.st;
     for (const g of this.groups) {
       const visible = a.show ? a.show.includes(g.type) : g.type !== 'onca' || f.night > 0.5;
       const [x0, x1, z0, z1] = g.area;
       const cx = (x0 + x1) / 2, cz = (z0 + z1) / 2;
       g.items.forEach((it, i) => {
-        let yaw = it.yaw, pitch = 0, roll = 0, walking = false;
+        let yaw = it.yaw, pitch = 0, roll = 0;
+        st.walking = false; st.gait = 0; st.gaitAmp = 0.45; st.flap = 1; st.armL = 0; st.armR = 0; st.head = 0; st.tail = 1;
         switch (g.type) {
           case 'arara': {
             const ang = t * 0.35 * it.r + it.phase;
             const rad = Math.min(x1 - x0, z1 - z0) * 0.35 * (0.7 + 0.3 * it.r);
-            this.v.set(cx + Math.cos(ang) * rad, 15 + it.y + Math.sin(t * 1.3 + it.phase) * 1.2 + it.r * 3, cz + Math.sin(ang) * rad);
+            // Bate as asas em rajadas e plana entre elas (sobe batendo, desce planando).
+            const burst = Math.sin(t * 0.9 + it.phase * 3);
+            st.flap = burst > -0.2 ? 1 : 0;
+            this.v.set(cx + Math.cos(ang) * rad, 15 + it.y + Math.sin(t * 0.9 + it.phase * 3 - 1.2) * 1.2 + it.r * 3, cz + Math.sin(ang) * rad);
             yaw = -ang;
             roll = 0.3;
+            pitch = st.flap ? -0.08 : 0.1;
             break;
           }
           case 'macaco': {
-            const cycle = (t * 0.25 + it.phase) % 1;
-            const jump = cycle > 0.85 ? Math.sin(((cycle - 0.85) / 0.15) * Math.PI) : 0;
-            this.v.set(it.x + jump * 2, 10 + it.y + jump * 1.5, it.z);
-            yaw = it.yaw + Math.sin(t * 0.7 + it.phase) * 0.6;
+            // Ciclo de ~14 s: sentado se coçando → pendurado balançando num galho → pulo → sentado olhando.
+            const T = 14;
+            const u = ((t + it.phase * 3) % T) / T;
+            const base = 10 + it.y;
+            yaw = it.yaw + Math.sin(t * 0.7 + it.phase) * 0.4;
+            if (u < 0.4) {
+              // Coçando a cabeça com uma mão; a outra apoiada.
+              this.v.set(it.x, base, it.z);
+              st.armR = -2.6 + Math.sin(t * 9 + it.phase) * 0.25;
+              st.armL = -0.3;
+              st.head = 0.15 + Math.sin(t * 9 + it.phase) * 0.05;
+            } else if (u < 0.75) {
+              // Pendurado pelos braços, balançando como pêndulo sob o galho.
+              const sw = Math.sin((u - 0.4) * T * 2.4) * 0.55;
+              const L = 1.25;
+              this.v.set(it.x + Math.sin(sw) * L, base + 1.3 - Math.cos(sw) * L + 0.35, it.z);
+              roll = -sw;
+              st.armL = -3.0; st.armR = -3.0;
+              st.tail = 2;
+            } else if (u < 0.85) {
+              const k = (u - 0.75) / 0.1;
+              const jump = Math.sin(k * Math.PI);
+              this.v.set(it.x + jump * 1.5, base + jump * 1.4, it.z);
+              st.armL = -1.4 * jump; st.armR = -1.4 * jump;
+            } else {
+              this.v.set(it.x, base, it.z);
+              st.armL = Math.sin(t * 2 + it.phase) * 0.3; st.armR = -Math.sin(t * 2 + it.phase) * 0.3;
+              yaw += Math.sin(t * 1.5 + it.phase) * 0.5;
+            }
             break;
           }
           case 'jacare': {
             const drift = Math.sin(t * 0.05 + it.phase) * 6;
             this.v.set(it.x + drift, 0.12 + Math.sin(t * 0.8 + it.phase) * 0.03, it.z);
             yaw = Math.PI / 2 + Math.sin(t * 0.1 + it.phase) * 0.3;
-            walking = true; // patas remando devagar
+            st.walking = true; // patas remando devagar
+            st.gait = t * 0.35 * 6 + it.phase;
             break;
           }
           case 'capivara': {
-            this.v.set(it.x, this.ctx.heightAt(it.x, it.z), it.z);
+            // Pasta, anda uns passos, senta sobre as patas de trás e olha em volta.
+            const T = 16;
+            const u = ((t + it.phase * 4) % T) / T;
+            const walkK = u > 0.35 && u < 0.55 ? (u - 0.35) / 0.2 : u >= 0.55 ? 1 : 0;
+            const d = walkK * 1.6;
+            const x = it.x + Math.sin(it.yaw) * d, z = it.z + Math.cos(it.yaw) * d;
+            this.v.set(x, this.ctx.heightAt(x, z), z);
+            if (u < 0.35) st.head = 0.45 + Math.sin(t * 3 + it.phase) * 0.12; // pastando
+            else if (u < 0.55) {
+              st.walking = true; st.gait = (d / 0.5) * Math.PI * 2;
+              this.v.y += Math.abs(Math.sin(st.gait)) * 0.04;
+            } else if (u > 0.62 && u < 0.92) {
+              // Sentada: traseira baixa, focinho para cima.
+              const k = Math.min(1, (u - 0.62) / 0.05, (0.92 - u) / 0.05);
+              pitch = -0.42 * k;
+              this.v.y -= 0.12 * k;
+              st.head = -0.2 * k;
+              yaw += Math.sin(t * 0.8 + it.phase) * 0.3 * k;
+            }
             break;
           }
           case 'onca': {
-            const along = ((t * 1.2 + it.phase * 10) % 40) - 20;
-            this.v.set(it.x + along, this.ctx.heightAt(it.x + along, it.z), it.z);
+            // Ronda: anda, abaixa e espreita devagar (corpo rente), para com o rabo batendo, segue.
+            const T = 18;
+            const u = ((t + it.phase * 5) % T) / T;
+            const speed = u < 0.35 ? 1.3 : u < 0.7 ? 0.45 : u < 0.82 ? 0 : 1.3;
+            // Distância percorrida: integral por trechos (contínua).
+            const seg = (a0: number, a1: number, v: number) => Math.max(0, Math.min(u, a1) - a0) * T * v;
+            const cyc = Math.floor((t + it.phase * 5) / T);
+            const dist = seg(0, 0.35, 1.3) + seg(0.35, 0.7, 0.45) + seg(0.82, 1, 1.3) + cyc * T * (0.35 * 1.3 + 0.35 * 0.45 + 0.18 * 1.3);
+            const along = (((dist + it.phase * 10) % 40) + 40) % 40 - 20;
+            const crouch = u >= 0.35 && u < 0.82 ? Math.min(1, (u - 0.35) / 0.04, (0.82 - u) / 0.04) : 0;
+            this.v.set(it.x + along, this.ctx.heightAt(it.x + along, it.z) - crouch * 0.22, it.z);
             yaw = Math.PI / 2;
-            walking = true;
+            pitch = crouch * 0.06;
+            st.walking = speed > 0;
+            st.gait = (dist / 1.4) * Math.PI * 2;
+            st.gaitAmp = 0.45 - crouch * 0.2;
+            st.head = crouch * 0.25;
+            st.tail = u >= 0.7 && u < 0.82 ? 2.5 : 1;
             break;
           }
         }
@@ -214,7 +289,7 @@ export class Fauna implements Entity {
           const an = g.specs[k].anim;
           if (!an) return mesh.setMatrixAt(i, this.m4);
           const [px, py, pz] = an.pivot;
-          const rot = this.animate(an.type, t * (g.type === 'jacare' ? 0.35 : 1), it.phase, walking);
+          const rot = this.animate(an.type, t * (g.type === 'jacare' ? 0.35 : 1), it.phase);
           this.local.makeTranslation(px, py, pz).multiply(this.tmpM.makeRotationFromEuler(rot)).multiply(this.tmpM.clone().makeTranslation(-px, -py, -pz));
           mesh.setMatrixAt(i, this.tmpM.copy(this.m4).multiply(this.local));
         });

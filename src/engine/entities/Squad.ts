@@ -2,7 +2,8 @@ import * as THREE from 'three';
 import type { SquadDef } from '../../episodes/schema';
 import { SquadAction } from '../actions';
 import { box } from '../models';
-import { applyPose, buildSoldierRig, type Rig } from '../rig';
+import { personMatrix, terrainTilt } from '../anim/animator';
+import { buildSoldierRig, setPose, type Rig } from '../rig';
 import { hash1, hashString, Rng } from '../rng';
 import { rollTraits } from '../traits';
 import { easings, sampleRange } from '../timeline';
@@ -16,6 +17,11 @@ interface BeatPlan {
   faces: number[]; // radianos, por membro
   prevPoses: string[];
   prevFaces: number[];
+  /** Metros andados até o início do beat (dirige as passadas sem patinar). */
+  dist0: number;
+  /** Quando a pose atual / anterior de cada membro começou (para clipes como recarga e mortes). */
+  poseStart: number[];
+  prevPoseStart: number[];
 }
 
 const BLEND = 0.6; // segundos de transição entre poses
@@ -36,6 +42,7 @@ export class Squad implements Entity {
   private readonly plan: BeatPlan[] = [];
   private readonly phases: number[] = [];
   private readonly tmp = new THREE.Vector3();
+  private readonly pos = new THREE.Vector3();
 
   constructor(private readonly def: SquadDef, private readonly ctx: BuildCtx) {
     this.id = def.id;
@@ -65,12 +72,14 @@ export class Squad implements Entity {
     let start = new THREE.Vector2();
     let poses: string[] = new Array(n).fill('idle');
     let faces: number[] = new Array(n).fill(this.def.facing);
+    let starts: number[] = new Array(n).fill(0);
+    let dist = 0;
     for (const b of this.ctx.tl.beats) {
       const a = SquadAction.parse(b.actions[this.id] ?? {});
       const move = new THREE.Vector2(a.move?.[0] ?? 0, a.move?.[1] ?? 0);
       const prevPoses = poses, prevFaces = faces;
       // Atirando sem pose explícita: mira na variante da pose atual (em pé, agachado ou deitado).
-      const aimFrom = (p: string) => (/prone|crawl/i.test(p) ? 'proneAim' : /crouch|binoculars|dig|sit/i.test(p) ? 'crouchAim' : 'aim');
+      const aimFrom = (p: string) => (/prone|crawl/i.test(p) ? 'proneAim' : /crouch|binoculars|dig|sit/i.test(p) ? 'crouchAim' : /^death/.test(p) ? p : 'aim');
       poses = poses.map((p, i) => a.poses?.[i] ?? a.pose ?? (a.firing ? aimFrom(p) : p));
       const moveFace = move.lengthSq() > 0.01 ? Math.atan2(move.x, move.y) : undefined;
       faces = faces.map((f, i) => {
@@ -78,8 +87,12 @@ export class Squad implements Entity {
         if (deg !== undefined) return (deg * Math.PI) / 180;
         return moveFace ?? f;
       });
-      this.plan.push({ start: start.clone(), move, poses, faces, prevPoses, prevFaces });
+      const prevStarts = starts;
+      starts = poses.map((p, i) => (p === prevPoses[i] ? prevStarts[i] : b.start));
+      this.plan.push({ start: start.clone(), move, poses, faces, prevPoses, prevFaces, dist0: dist, poseStart: starts, prevPoseStart: prevStarts });
       start = start.clone().add(move);
+      const adv = a.advance;
+      dist += move.length() + (typeof adv === 'number' ? 0 : Math.abs(adv[1] - adv[0]));
     }
   }
 
@@ -98,19 +111,35 @@ export class Squad implements Entity {
     const tick = Math.floor(f.t * 24);
     const muzzles: THREE.Vector3[] = [];
 
+    const advDist = typeof a.advance === 'number' ? 0 : Math.abs(sampleRange(a.advance, f.at.k) - a.advance[0]);
+    const dist = plan.dist0 + plan.move.length() * k + advDist;
+    const walking = moving || typeof a.advance !== 'number';
+    // Coice: um pulso por disparo de cada membro (rajadas desencontradas).
+    const perMember = Math.max(0.3, a.rate / this.rigs.length);
+
     this.rigs.forEach((r, i) => {
       r.root.visible = !hidden;
       const rel = this.def.members[i];
       const face = plan.prevFaces[i] + angleDiff(plan.prevFaces[i], plan.faces[i]) * blend;
       const x = this.def.pos[0] + rel[0] + offX + Math.sin(this.def.facing) * adv;
       const z = this.def.pos[2] + rel[2] + offZ + Math.cos(this.def.facing) * adv;
-      r.root.position.set(x, this.ctx.heightAt(x, z) + rel[1], z);
-      r.root.rotation.y = face;
-      applyPose(r, plan.prevPoses[i], plan.poses[i], blend, f.t, this.phases[i], moving || typeof a.advance !== 'number');
-      if (firing) r.torso.rotation.x -= hash1(tick + i * 7) * 0.05; // coice
+      const ph = this.phases[i];
+      const shot = firing ? (f.t * perMember + hash1(i * 3.1)) % 1 : 1;
+      const recoil = firing ? Math.max(0, 1 - shot * 6) : 0;
+      const changed = plan.prevPoses[i] !== plan.poses[i];
+      const solved = setPose(
+        r,
+        { from: plan.prevPoses[i], to: plan.poses[i], k: changed ? blend : 1, tauFrom: f.t - plan.prevPoseStart[i] },
+        { t: f.t, ph, dist, moving: walking, tau: f.t - plan.poseStart[i], w: r.spec, H: r.H, recoil, side: hash1(i * 5.3) > 0.5 ? 1 : -1 },
+      );
+      // Deitado: o corpo acompanha a inclinação do terreno.
+      const tilt = solved.lie > 0.01 ? terrainTilt(this.ctx.heightAt, x, z, face) : ZERO2;
+      this.pos.set(x, this.ctx.heightAt(x, z) + rel[1], z);
+      personMatrix(r.root.matrix, this.pos, face, tilt, solved.lie, r.root.scale);
+      r.root.matrix.decompose(r.root.position, r.root.quaternion, r.root.scale);
       // Clarão no cano: grande sem supressor; pequeno com supressor (ainda visível à noite).
       const fl = this.flashes[i];
-      fl.visible = firing && hash1(tick * 13 + i) > (a.silent ? 0.7 : 0.55);
+      fl.visible = firing && recoil > 0.3;
       fl.scale.setScalar(a.silent ? 0.45 : 1);
       if (firing) {
         r.root.updateWorldMatrix(true, true);
@@ -151,6 +180,8 @@ export class Squad implements Entity {
     return { count: this.def.members.length };
   }
 }
+
+const ZERO2: [number, number] = [0, 0];
 
 /** Menor diferença entre dois ângulos. */
 function angleDiff(a: number, b: number): number {

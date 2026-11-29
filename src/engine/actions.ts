@@ -20,6 +20,13 @@ export const ArmyAction = z.object({
   torches: z.boolean().optional(),
   /** Esconde o exército inteiro neste beat (ex.: ainda não desembarcou). */
   hidden: z.boolean().default(false),
+  /**
+   * Pose dos soldados articulados (portugueses): idle, lookAround, patrol, march, aim, reload, startled,
+   * crouch, crouchAim, signal... Sem isso: `march`/`run` quando anda, `idle` parado. Mortes são automáticas.
+   */
+  pose: z.string().optional(),
+  /** Segundos de desencontro entre soldados ao começar a pose (ex.: recargas não sincronizadas). Padrão 1.2. */
+  stagger: z.number().optional(),
   /** Chuva de flechas (arqueiros). */
   volley: z
     .object({
@@ -48,8 +55,10 @@ export const SquadAction = z.object({
   /** Metros andados para a frente durante o beat (ex.: [0, 8] = avança 8 m). */
   advance: Range.default(0),
   /**
-   * Pose de todos: idle, walk, run, crouch, aim, crouchAim, prone, proneAim, crawl,
-   * binoculars, proneBinoculars, dig, sit, signal. Sem isso, mantém a do beat anterior.
+   * Pose de todos: idle, lookAround, walk, patrol, run, crouch, aim, crouchAim, prone, proneAim, crawl,
+   * binoculars, proneBinoculars, dig, sit, signal, signalStop, signalAdvance, signalDown,
+   * reload, startled, deathBack, deathKnees, deathSide (lista em engine/anim/poses.ts).
+   * Sem isso, mantém a do beat anterior. Clipes (recarga, susto, mortes) começam quando a pose começa.
    */
   pose: z.string().optional(),
   /** Pose por membro (na ordem de `members`); sobrepõe `pose`. */
