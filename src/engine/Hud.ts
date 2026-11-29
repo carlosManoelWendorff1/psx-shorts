@@ -1,10 +1,21 @@
-import type { Episode } from '../episodes/schema';
+import type { Brand, Episode } from '../episodes/schema';
 import type { Frame } from './entities/types';
+import { lintHud } from './hudLint';
 import { hash1 } from './rng';
+import { glitchBands, subtitle, title, VHS_FONT } from './vhsText';
 
 export type Vars = Record<string, number | string>;
 
-const FONT = '"VT323", monospace';
+const FONT = VHS_FONT;
+/** Linha de base do título grande ("DIA 1"), em px de um quadro 1080 de largura. */
+const LABEL_Y = 290;
+/** Topo do slot do topo (card), logo abaixo da faixa de objetivo. */
+const SLOT_TOP = 190;
+/** Altura reservada embaixo para a interface das plataformas (curtir, comentar, descrição). */
+const PLATFORM_UI = 400;
+
+/** "ARQUIVO #001" (com prefixo), ou '' se o episódio não tem número de arquivo. */
+const archiveTag = (b: Brand, prefix: string) => (b.archive !== undefined ? `${prefix}ARQUIVO #${String(b.archive).padStart(3, '0')}` : '');
 
 /** Preenche "{chave}" com variáveis; números viram inteiros com separador pt-BR. */
 export function fmt(template: string, vars: Vars): string {
@@ -17,22 +28,58 @@ export function fmt(template: string, vars: Vars): string {
   });
 }
 
-/** Interface sobre o vídeo, desenhada em 2D por cima da imagem PSX: estilo fita VHS / jogo de terror. */
+const clamp01 = (v: number) => Math.max(0, Math.min(1, v));
+
+/**
+ * Interface sobre o vídeo, desenhada em 2D por cima da imagem PSX: estilo fita VHS / jogo de terror.
+ *
+ * Regras de clareza (automáticas, valem para todo episódio):
+ * - no máximo 2 camadas de texto ao mesmo tempo: uma no "slot do topo" (título grande, card OU painel)
+ *   e a legenda embaixo. Faixa VHS e objetivo são moldura discreta e não contam;
+ * - card e painel de status nunca juntos (com card, o painel some);
+ * - com card ou painel, o título grande ("DIA 2") sai mais cedo e só depois entra o card/painel;
+ * - gancho, vinheta e cartão final ocupam o slot do topo e escondem título/card/painel;
+ * - nada abaixo de `h - 400` (área da interface das plataformas) e nada no centro da ação,
+ *   exceto o cartão final (a cena já acabou).
+ */
 export class Hud {
   private readonly s: number;
+  private readonly def: Episode['hud'];
+  private readonly w: number;
+  private readonly h: number;
+  private readonly hook?: Episode['hook'];
+  private readonly brand?: Episode['brand'];
 
-  constructor(private readonly def: Episode['hud'], private readonly w: number, private readonly h: number) {
-    this.s = w / 1080;
+  constructor(ep: Episode) {
+    this.def = ep.hud;
+    this.w = ep.width;
+    this.h = ep.height;
+    this.s = ep.width / 1080;
+    this.hook = ep.hook;
+    this.brand = ep.brand;
+    // Avisos de clareza (card longo ou igual à legenda) no console do navegador.
+    for (const warn of lintHud(ep)) console.warn('[HUD]', warn);
   }
 
   draw(g: CanvasRenderingContext2D, f: Frame, vars: Vars): void {
     const { s, w, def } = this;
     const { beat, local } = f.at;
+    const t = f.t;
     g.textBaseline = 'alphabetic';
 
-    if (beat.overlay) this.povMask(g, beat.overlay, f.t);
+    if (beat.overlay) this.povMask(g, beat.overlay, t);
 
-    const fade = (inAt: number, outAt: number) => Math.max(0, Math.min(1, (local - inAt) / 0.3, (outAt - local) / 0.3));
+    const fade = (inAt: number, outAt: number) => clamp01(Math.min((local - inAt) / 0.3, (outAt - local) / 0.3));
+
+    // Abertura (gancho + vinheta) e cartão final: ocupam o slot do topo.
+    const total = f.tl.duration;
+    const hookA = this.hook ? clamp01(Math.min((t - 0.02) / 0.12, (this.hook.duration - t) / 0.4)) : 0;
+    const introD = this.brand?.introDuration ?? 0;
+    const introA = this.brand?.intro ? clamp01(Math.min(t / 0.05, (introD - t) / 0.25)) : 0;
+    const end = this.brand?.endCard;
+    const endStart = end ? total - end.duration : Infinity;
+    const endA = end ? clamp01((t - endStart) / 0.4) : 0;
+    const topFree = 1 - Math.max(hookA, introA, endA);
 
     if (def.vhs) {
       g.globalAlpha = 0.85;
@@ -40,7 +87,7 @@ export class Hud {
       g.textAlign = 'left';
       this.shadowText(g, 'PLAY ▶', 60 * s, 96 * s);
       g.textAlign = 'right';
-      const sec = Math.floor(f.t);
+      const sec = Math.floor(t);
       this.shadowText(g, `SP 0:${String(Math.floor(sec / 60)).padStart(2, '0')}:${String(sec % 60).padStart(2, '0')}`, w - 60 * s, 96 * s);
       g.globalAlpha = 1;
     }
@@ -58,40 +105,119 @@ export class Hud {
       g.fillText(txt, w / 2, 151 * s);
     }
 
-    // Título ("DIA 1"): entra com glitch e some depois de ~2,5 s.
+    // Slot do topo: título grande → (card | painel). Nunca os três juntos.
+    const checkpoint = beat.checkpoint ?? !!beat.label;
+    const hasStats = checkpoint && !beat.card && (def.bars.length > 0 || def.counters.length > 0);
+    const followUp = !!beat.card || hasStats; // algo entra depois do título?
+    const labelOut = followUp ? 1.7 : 2.8;
+    const nextIn = beat.label ? labelOut - 0.05 : 0.15;
+
+    // Título ("DIA 1"): entra com glitch e some (mais cedo se vier card/painel depois).
     if (beat.label) {
-      const a = fade(0, 2.8);
+      const a = fade(0, labelOut) * topFree;
       if (a > 0) {
         g.globalAlpha = a;
-        const title = fmt(def.title, vars);
-        const glitch = local < 0.4 ? (hash1(Math.floor(f.t * 30)) - 0.5) * 40 * s : 0;
+        const text = fmt(def.title, vars);
+        const glitch = local < 0.4 ? (hash1(Math.floor(t * 30)) - 0.5) * 40 * s : 0;
         g.font = `${130 * s}px ${FONT}`;
         g.textAlign = 'center';
-        const y = 290 * s;
+        const y = LABEL_Y * s;
         if (local < 0.4) {
           g.fillStyle = 'rgba(255,40,40,0.8)';
-          g.fillText(title, w / 2 + glitch + 6 * s, y);
+          g.fillText(text, w / 2 + glitch + 6 * s, y);
           g.fillStyle = 'rgba(40,220,255,0.6)';
-          g.fillText(title, w / 2 - glitch - 6 * s, y);
+          g.fillText(text, w / 2 - glitch - 6 * s, y);
         }
         g.fillStyle = '#000';
-        g.fillText(title, w / 2 + 4 * s, y + 4 * s);
+        g.fillText(text, w / 2 + 4 * s, y + 4 * s);
         g.fillStyle = '#efe9dc';
-        g.fillText(title, w / 2 + glitch, y);
+        g.fillText(text, w / 2 + glitch, y);
         g.globalAlpha = 1;
       }
     }
 
-    // Painel de status: só nos checkpoints (beats com `checkpoint: true`, ou com título, por padrão).
-    const checkpoint = beat.checkpoint ?? !!beat.label;
-    if (checkpoint && (def.bars.length || def.counters.length)) {
-      const a = fade(0.2, beat.duration - 0.1);
-      if (a > 0) this.statsPanel(g, vars, f.t, a, local);
+    // Painel de status: só nos checkpoints, e nunca junto com card.
+    if (hasStats) {
+      const a = fade(nextIn, beat.duration - 0.1) * topFree;
+      if (a > 0) this.statsPanel(g, vars, t, a, local - nextIn);
     }
 
-    // Com card de estratégia, o card substitui a legenda (a narração continua falando).
-    if (beat.card) this.card(g, beat.card.title, beat.card.text, local, this.h - 820 * s);
-    else this.caption(g, beat.caption, local, beat.voiceDuration ?? beat.duration * 0.55, beat.duration);
+    // Card: rótulo curto no slot do topo. A legenda continua falando embaixo.
+    if (beat.card) {
+      const a = fade(nextIn, beat.duration - 0.15) * topFree;
+      if (a > 0) this.card(g, beat.card.title, beat.card.text, local - nextIn, a);
+    }
+
+    if (hookA > 0 || introA > 0) this.opening(g, t, hookA, introA);
+    if (endA > 0 && end) this.endCard(g, end, t - endStart, endA);
+
+    // Legenda por último: fica nítida mesmo sobre o escurecido do cartão final.
+    this.caption(g, beat.caption, local, beat.voiceDuration ?? beat.duration * 0.55, beat.duration);
+  }
+
+  /** Abertura: vinheta do canal (glitch) + gancho grande estilo capa ("5 vs 200"), no topo. */
+  private opening(g: CanvasRenderingContext2D, t: number, hookA: number, introA: number) {
+    const { s, w } = this;
+    const a = Math.max(hookA, introA);
+    // Escurece o topo para o título ler bem sobre qualquer cena.
+    const grd = g.createLinearGradient(0, 0, 0, 620 * s);
+    grd.addColorStop(0, `rgba(0,0,0,${0.8 * a})`);
+    grd.addColorStop(1, 'rgba(0,0,0,0)');
+    g.fillStyle = grd;
+    g.fillRect(0, 0, w, 620 * s);
+
+    const introD = this.brand?.intro ? this.brand.introDuration : 0.4;
+    const amount = clamp01(1 - t / Math.max(0.4, introD * 0.8));
+    const draw = () => {
+      if (introA > 0 && this.brand) {
+        g.globalAlpha = introA;
+        subtitle(g, w / 2, 205 * s, 50 * s, `${this.brand.channel}${archiveTag(this.brand, ' · ')}`, '#f2ecd8');
+      }
+      if (hookA > 0 && this.hook) {
+        g.globalAlpha = hookA;
+        title(g, w / 2, 360 * s, 170 * s, this.hook.title, 1 + 3 * amount);
+        if (this.hook.subtitle) subtitle(g, w / 2, 440 * s, 54 * s, this.hook.subtitle);
+        if (this.hook.tagline) subtitle(g, w / 2, 500 * s, 46 * s, this.hook.tagline, '#f2ecd8');
+      }
+      g.globalAlpha = 1;
+    };
+    glitchBands(g, draw, { y0: 140 * s, y1: 530 * s, width: w, t, amount, scale: s });
+  }
+
+  /** Cartão final: nome do canal, arquivo, "inscreva-se" e a pergunta para os comentários. */
+  private endCard(g: CanvasRenderingContext2D, end: NonNullable<Brand['endCard']>, local: number, a: number) {
+    const { s, w, h } = this;
+    const brand = this.brand!;
+    g.save();
+    g.fillStyle = `rgba(0,0,0,${0.62 * a})`;
+    g.fillRect(0, 0, w, h);
+    const amount = clamp01(1 - local / 0.5);
+    const draw = () => {
+      g.globalAlpha = a;
+      title(g, w / 2, 640 * s, 112 * s, brand.channel, 1 + 3 * amount);
+      const arch = archiveTag(brand, '');
+      if (arch) subtitle(g, w / 2, 720 * s, 52 * s, arch, '#f2ecd8');
+      // Botão "inscreva-se", pulsando de leve.
+      const pulse = 1 + 0.04 * Math.sin(local * 6);
+      g.font = `${64 * s * pulse}px ${FONT}`;
+      const label = `▶ ${end.cta.toUpperCase()}`;
+      const bw = g.measureText(label).width + 70 * s;
+      const bh = 92 * s * pulse;
+      const by = 790 * s;
+      g.fillStyle = '#c81e1e';
+      g.fillRect((w - bw) / 2, by, bw, bh);
+      g.strokeStyle = '#000';
+      g.lineWidth = 5 * s;
+      g.strokeRect((w - bw) / 2, by, bw, bh);
+      g.textAlign = 'center';
+      g.fillStyle = '#fff6e6';
+      g.fillText(label, w / 2, by + bh * 0.72);
+      title(g, w / 2, 1000 * s, 76 * s, end.prompt.toUpperCase());
+      if (end.hint) subtitle(g, w / 2, 1070 * s, 44 * s, `${end.hint.toUpperCase()} ▼`);
+      g.globalAlpha = 1;
+    };
+    glitchBands(g, draw, { y0: 520 * s, y1: 1100 * s, width: w, t: local + 100, amount, scale: s });
+    g.restore();
   }
 
   /** Máscara de primeira pessoa: binóculo (dois círculos) ou luneta (um círculo com retícula). */
@@ -135,13 +261,13 @@ export class Hud {
   }
   private mask?: HTMLCanvasElement;
 
-  /** Painel compacto no canto superior esquerdo, entra deslizando. */
+  /** Painel compacto no canto superior esquerdo (slot do topo), entra deslizando. */
   private statsPanel(g: CanvasRenderingContext2D, vars: Vars, t: number, alpha: number, local: number) {
     const { s, def } = this;
-    const slide = (1 - Math.min(1, (local - 0.2) / 0.3)) * -80 * s;
+    const slide = (1 - clamp01(local / 0.3)) * -80 * s;
     const x = 50 * s + Math.min(0, slide), pw = 430 * s;
     const rows = def.bars.length * 62 * s + def.counters.length * 44 * s;
-    const y0 = 340 * s;
+    const y0 = (SLOT_TOP + 40) * s;
     g.save();
     g.globalAlpha = alpha;
     g.fillStyle = 'rgba(0,0,0,0.55)';
@@ -161,32 +287,41 @@ export class Hud {
     g.restore();
   }
 
-  /** Card de estratégia: cabeçalho piscando + texto, entrando com um "corte" de fita. */
-  private card(g: CanvasRenderingContext2D, title: string, text: string, local: number, y: number) {
+  /**
+   * Card de estratégia como RÓTULO: faixa com a categoria + uma linha curta em maiúsculas,
+   * centralizado no slot do topo (a frase completa fica na legenda). Entra com um "corte" de fita.
+   */
+  private card(g: CanvasRenderingContext2D, head: string, text: string, local: number, alpha: number) {
     const { s, w } = this;
-    if (local < 0.15) return;
-    const x = 110 * s, cw = w - 220 * s;
-    g.font = `${42 * s}px ${FONT}`;
-    const lines = this.wrap(g, text.split(/\s+/), cw - 60 * s);
-    const lh = 44 * s;
-    const h = 72 * s + lines.length * lh;
-    const slide = Math.min(1, (local - 0.15) / 0.2);
+    const maxW = w - 160 * s;
+    const headTxt = `▣ ${head.toUpperCase()}`;
+    g.font = `${38 * s}px ${FONT}`;
+    const headW = g.measureText(headTxt).width;
+    g.font = `${56 * s}px ${FONT}`;
+    const lines = this.wrap(g, text.toUpperCase().split(/\s+/), maxW - 60 * s).slice(0, 2);
+    const textW = Math.max(...lines.map((l) => g.measureText(l).width));
+    const cw = Math.min(maxW, Math.max(headW, textW) + 60 * s);
+    const lh = 58 * s;
+    const ch = 54 * s + lines.length * lh + 14 * s;
+    const k = clamp01(local / 0.2);
+    const x = (w - cw) / 2 + (1 - k) * -40 * s;
+    const y = SLOT_TOP * s;
     g.save();
-    g.globalAlpha = slide;
-    g.fillStyle = 'rgba(4,10,16,0.82)';
-    g.fillRect(x, y, cw, h);
+    g.globalAlpha = alpha * k;
+    g.fillStyle = 'rgba(4,10,16,0.8)';
+    g.fillRect(x, y, cw, ch);
     g.fillStyle = Math.floor(local * 3) % 2 ? '#1d7fae' : '#2aa2d8';
     g.fillRect(x, y, cw, 50 * s);
+    g.textAlign = 'center';
+    g.font = `${38 * s}px ${FONT}`;
     g.fillStyle = '#eaf8ff';
-    g.textAlign = 'left';
-    g.font = `${40 * s}px ${FONT}`;
-    g.fillText(`▣ ${title.toUpperCase()}`, x + 20 * s, y + 37 * s);
-    g.font = `${42 * s}px ${FONT}`;
-    g.fillStyle = '#cfefff';
-    lines.forEach((l, i) => g.fillText(l, x + 24 * s, y + 50 * s + (i + 0.95) * lh));
+    g.fillText(headTxt, x + cw / 2, y + 37 * s);
+    g.font = `${56 * s}px ${FONT}`;
+    g.fillStyle = '#f2ecd8';
+    lines.forEach((l, i) => g.fillText(l, x + cw / 2, y + 50 * s + (i + 0.85) * lh));
     g.strokeStyle = '#2aa2d8';
     g.lineWidth = 3 * s;
-    g.strokeRect(x, y, cw, h);
+    g.strokeRect(x, y, cw, ch);
     g.restore();
   }
 
@@ -235,7 +370,8 @@ export class Hud {
     g.font = `${size}px ${FONT}`;
     const lines = this.wrap(g, words, w - 220 * s);
     const lh = size * 1.02;
-    const bottom = h - 540 * s;
+    // Acima da área reservada às plataformas (com folga para a descrição do post).
+    const bottom = Math.min(h - 540 * s, h - (PLATFORM_UI + 100) * s);
     const top = bottom - lines.length * lh;
     const space = g.measureText(' ').width;
 

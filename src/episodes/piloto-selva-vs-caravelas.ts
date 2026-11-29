@@ -133,6 +133,10 @@ export default defineEpisode({
     ],
     counters: ['PORTUGUESES {ptn}', 'SELVA {selva.count}'],
   },
+  // Gancho: os dois primeiros segundos já mostram o confronto, como na capa.
+  hook: { title: '5 vs 200', subtitle: 'GUERREIROS DE SELVA × PORTUGUESES', tagline: '30 DIAS NA AMAZÔNIA', duration: 3.4 },
+  // Marca do canal: vinheta na abertura e cartão final por cima dos últimos segundos.
+  brand: { archive: 1, intro: true, endCard: { duration: 3.5 } },
   audio: {
     provider: 'local',
     voice: 'narrador',
@@ -168,7 +172,7 @@ export default defineEpisode({
     // ── LADO PORTUGUÊS: arcabuz e armadura (já com o acampamento montado ao fundo) ──
     {
       duration: 4.5,
-      card: { title: 'Lado português', text: 'Arcabuz: um tiro por minuto. Armadura de aço: um forno na selva.' },
+      card: { title: 'Lado português · Armas', text: 'Arcabuz lento, armadura pesada' },
       caption: 'Eles montam acampamento. O arcabuz dá um tiro por minuto, e a armadura de aço vira um forno na selva.',
       mood: 'calm',
       env: { fog: 0, music: 0.4 },
@@ -183,7 +187,7 @@ export default defineEpisode({
     {
       duration: 4.5,
       label: 'DIA 2',
-      card: { title: 'Técnica de selva: reconhecimento', text: 'Antes de atacar, observar: guardas, horários, trilhas.' },
+      card: { title: 'Técnica de selva · Reconhecimento', text: 'Observar antes de atacar' },
       caption: 'Primeiro, observar. Dois dias deitados na mata.',
       mood: 'whisper',
       env: { fog: 0.15, music: 0.3 },
@@ -210,7 +214,7 @@ export default defineEpisode({
     // ── CAMUFLAGEM ───────────────────────────────────────────
     {
       duration: 4.5,
-      card: { title: 'Técnica de selva: camuflagem', text: 'Lama, folhas e pintura no rosto. A cinco metros, ninguém vê.' },
+      card: { title: 'Técnica de selva · Camuflagem', text: 'Invisível a 5 metros' },
       caption: 'Lama, folhas e pintura no rosto. A cinco metros, ninguém vê o esquadrão.',
       mood: 'whisper',
       env: { fog: 0.25, music: 0.3 },
@@ -233,7 +237,7 @@ export default defineEpisode({
     // ── ARMADILHAS ───────────────────────────────────────────
     {
       duration: 5.5,
-      card: { title: 'Técnica de selva: armadilhas', text: 'Buracos com estacas no fundo, cobertos com galhos e folhas.' },
+      card: { title: 'Técnica de selva · Armadilhas', text: 'Estacas no fundo, galhos por cima' },
       caption: 'E cavam armadilhas: buracos com estacas no fundo, cobertos com galhos e folhas.',
       mood: 'calm',
       env: { fog: 0.2, music: 0.4 },
@@ -280,7 +284,7 @@ export default defineEpisode({
     // ── ESTRATÉGIA ───────────────────────────────────────────
     {
       duration: 4.5,
-      card: { title: 'Estratégia', text: 'Bater e sumir. Nunca atacar duas vezes do mesmo lugar.' },
+      card: { title: 'Estratégia', text: 'Bater e sumir' },
       caption: 'A regra é bater e sumir. Nunca atacar duas vezes do mesmo lugar.',
       mood: 'tense',
       env: { night: 0.3, fog: -1.2, music: 0.6 },
@@ -348,7 +352,7 @@ export default defineEpisode({
     {
       duration: 5,
       label: 'DIA 16',
-      card: { title: 'Lado português', text: 'Paliçada em volta do acampamento e canhões bombardeando a mata.' },
+      card: { title: 'Lado português · Reação', text: 'Paliçada e bombardeio na mata' },
       caption: 'Os portugueses erguem uma paliçada e bombardeiam a mata. Mas o esquadrão já está longe dali.',
       mood: 'urgent',
       env: { night: 0, nv: 0, fog: 0.1, music: 0.85 },
@@ -360,7 +364,7 @@ export default defineEpisode({
     {
       duration: 5.5,
       label: 'DIA 18',
-      card: { title: 'Técnica de selva: sobrevivência', text: 'Fogueira sem fumaça num buraco no chão. Água fervida, peixe e mandioca.' },
+      card: { title: 'Técnica de selva · Sobrevivência', text: 'Fogo sem fumaça, comida da mata' },
       caption: 'Fogueira sem fumaça, num buraco no chão. Água fervida, peixe e mandioca. Eles vivem da floresta.',
       mood: 'calm',
       env: { night: 0.55, fog: 0.3, music: 0.35 },
@@ -373,7 +377,7 @@ export default defineEpisode({
     // ── PERIGOS DA SELVA ─────────────────────────────────────
     {
       duration: 5,
-      card: { title: 'Perigos da selva', text: 'Jacarés no rio, onças à noite, cobras no chão. Quem não conhece a floresta, morre nela.' },
+      card: { title: 'Perigos da selva', text: 'Jacaré, onça e cobra' },
       caption: 'Para quem não conhece a floresta, ela mata: jacarés no rio, onças à noite, cobras no chão.',
       mood: 'tense',
       env: { night: 0, fog: 0.1, music: 0.5 },
@@ -424,7 +428,7 @@ export default defineEpisode({
     // ── POR QUE VENCERAM ─────────────────────────────────────
     {
       duration: 6,
-      card: { title: 'Por que venceram', text: 'Conheciam o terreno. Se moviam sem ser vistos. Viviam da floresta. Não davam alvo.' },
+      card: { title: 'Por que venceram', text: 'Terreno, silêncio e floresta' },
       caption: 'Eles venceram porque conheciam o terreno, se moviam sem ser vistos e viviam da floresta. E aí, quem vence de verdade? Comenta.',
       mood: 'epic',
       env: { fog: -0.4, music: [0.7, 0.2] },
