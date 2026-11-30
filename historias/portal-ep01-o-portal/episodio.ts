@@ -1,4 +1,4 @@
-import { defineEpisode, type Vec3 } from './schema';
+import { defineEpisode, type Vec3 } from '../../src/episodes/schema';
 
 /**
  * PORTAL — EP1: O Portal
@@ -17,7 +17,7 @@ const SQUAD: Vec3[] = [
 const MAP = { pos: [0, 58, 12] as Vec3, look: [0, 0, -4] as Vec3, fov: 55 };
 
 export default defineEpisode({
-  id: 'ep01-o-portal',
+  id: 'portal-ep01-o-portal',
   title: 'Portal — EP1: O Portal',
   world: {
     ground: 'dirt',

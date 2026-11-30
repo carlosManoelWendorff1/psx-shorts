@@ -50,7 +50,7 @@ Cada Short tem ≤ 60 s e segue a fórmula **ameaça → estratégia → custo o
 7. **Ordem pronta:** Velmor rouba munição, e a pólvora mantém o portal aberto para invadir o Brasil.
 8. **O Gradiente:** os civis atravessam e Lúcio fecha o portal por dentro para salvar o Brasil. **O pelotão fica preso** (gancho da temporada 2).
 
-## EP1 — O Portal (produzido: `ep01-o-portal`, 46 s)
+## EP1 — O Portal (produzido: `portal-ep01-o-portal`, 46 s)
 
 | # | cena | narração | estratégia/HUD |
 |---|---|---|---|

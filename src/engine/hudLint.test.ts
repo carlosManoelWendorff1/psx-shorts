@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import piloto from '../episodes/piloto-selva-vs-caravelas';
+import piloto from '../../historias/arquivo-001-selva-vs-caravelas/episodio';
 import { Beat, Episode } from '../episodes/schema';
 import { CARD_MAX_WORDS, lintHud } from './hudLint';
 

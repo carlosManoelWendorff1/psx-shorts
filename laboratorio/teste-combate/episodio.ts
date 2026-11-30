@@ -1,5 +1,5 @@
-import { full, wide } from '../engine/camera/macros';
-import { defineEpisode } from './schema';
+import { full, wide } from '../../src/engine/camera/macros';
+import { defineEpisode } from '../../src/episodes/schema';
 
 /**
  * Episódio de teste do COMBATE (frente 7): tiro mirado, bala saindo do cano, 1 tiro → 1 queda, reações.

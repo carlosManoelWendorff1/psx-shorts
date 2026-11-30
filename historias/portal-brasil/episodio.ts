@@ -1,4 +1,4 @@
-import { defineEpisode, type Vec3 } from './schema';
+import { defineEpisode, type Vec3 } from '../../src/episodes/schema';
 
 /**
  * PORTAL — Parte 1

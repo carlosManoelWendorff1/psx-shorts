@@ -1,4 +1,4 @@
-import { defineEpisode, type Vec3 } from './schema';
+import { defineEpisode, type Vec3 } from '../../src/episodes/schema';
 
 /**
  * Episódio de teste do esqueleto: um soldado em cada pose (close de 3/4 em cada um),

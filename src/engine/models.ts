@@ -1,8 +1,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { PsxMaterials } from './psx/materials';
-import { canvasTexture, tex } from './psx/textures';
-import type { Traits } from './traits';
+import { tex } from './psx/textures';
 
 /** Modelos low-poly montados em código. Todos olham para +z. */
 
@@ -101,63 +100,8 @@ export interface FaceRoles {
   earring?: number;
 }
 
-export interface UnitModel {
-  parts: Part[];
-  roles?: FaceRoles;
-  /** Pontos locais para close-ups. */
-  head: THREE.Vector3;
-  weapon: THREE.Vector3;
-}
 
-/**
- * Soldado português do séc. XVI, caricato: gibão colorido, calções bufantes, couraça, morrião,
- * cabeçona com nariz grande, bigode/barba opcionais e arcabuz. `H` = escala da cabeça.
- */
-export function conquistadorModel(m: PsxMaterials, o: { tabard: string; trim: string }, H = 1.35): UnitModel {
-  const hy = 1.62 + 0.16 * H; // centro da cabeça (sobe com a cabeça maior)
-  const white = () => m.lambert({ color: '#ffffff' });
-  return {
-    parts: [
-      {
-        geo: merge([
-          box(0.62, 0.85, 0.4, 0, 1.2, 0),
-          box(0.3, 0.4, 0.34, -0.16, 0.6, 0), box(0.3, 0.4, 0.34, 0.16, 0.6, 0), // calções bufantes
-          box(0.18, 0.45, 0.2, -0.16, 0.2, 0), box(0.18, 0.45, 0.2, 0.16, 0.2, 0), // meias
-          box(0.2, 0.62, 0.22, -0.44, 1.2, 0.08), box(0.2, 0.62, 0.22, 0.44, 1.2, 0.08),
-        ]),
-        mat: m.lambert({ map: tex.tabard(o.tabard, o.trim) }),
-      },
-      { geo: box(0.66, 0.55, 0.44, 0, 1.35, 0), mat: m.lambert({ map: tex.steel() }) }, // couraça
-      {
-        geo: merge([
-          box(0.42 * H, 0.3 * H, 0.44 * H, 0, hy + 0.2 * H, 0), // morrião: copa
-          box(0.74 * H, 0.06, 0.44 * H, 0, hy + 0.07 * H, 0), // aba
-          box(0.06, 0.22 * H, 0.4 * H, 0, hy + 0.42 * H, 0), // crista
-        ]),
-        mat: m.lambert({ map: tex.steel() }),
-      },
-      { geo: merge([box(0.32 * H, 0.3 * H, 0.3 * H, 0, hy, 0.02), box(0.09 * H, 0.12 * H, 0.12 * H, 0, hy - 0.02 * H, 0.2 * H)]), mat: white() }, // cabeça + narigão
-      { geo: merge([box(0.07, 0.1, 1.4, 0.3, 1.3, 0.55), box(0.1, 0.18, 0.4, 0.3, 1.25, -0.05)]), mat: m.lambert({ map: tex.wood() }) }, // arcabuz
-      { geo: box(0.35 * H, 0.1 * H, 0.33 * H, 0, hy + 0.16 * H, 0), mat: white() }, // cabelo
-      { geo: box(0.3 * H, 0.17 * H, 0.1 * H, 0, hy - 0.13 * H, 0.13 * H), mat: white() }, // barba
-      { geo: box(0.3 * H, 0.05 * H, 0.06 * H, 0, hy - 0.07 * H, 0.2 * H), mat: white() }, // bigode
-      // Olhos caricatos (brancos + pupilas), gola, espada e botas.
-      { geo: merge([box(0.085 * H, 0.09 * H, 0.03, -0.075 * H, hy + 0.04 * H, 0.17 * H), box(0.085 * H, 0.09 * H, 0.03, 0.075 * H, hy + 0.04 * H, 0.17 * H)]), mat: m.basic({ color: '#f2efe6' }) },
-      { geo: merge([box(0.042 * H, 0.05 * H, 0.03, -0.075 * H, hy + 0.03 * H, 0.182 * H), box(0.042 * H, 0.05 * H, 0.03, 0.075 * H, hy + 0.03 * H, 0.182 * H)]), mat: m.basic({ color: '#111111' }) },
-      { geo: merge([box(0.5, 0.1, 0.42, 0, 1.66, 0), box(0.44, 0.06, 0.36, 0, 1.73, 0)]), mat: m.lambert({ color: '#e8e2d0' }) }, // gola
-      { geo: merge([box(0.05, 0.05, 1.0, -0.36, 0.85, -0.25).rotateX(0), box(0.18, 0.04, 0.05, -0.36, 0.85, 0.27), box(0.06, 0.06, 0.16, -0.36, 0.85, 0.36)]), mat: m.lambert({ map: tex.steel() }) }, // espada
-      { geo: merge([box(0.22, 0.2, 0.3, -0.16, 0.1, 0.03), box(0.22, 0.2, 0.3, 0.16, 0.1, 0.03)]), mat: m.lambert({ color: '#2a1c12' }) }, // botas
-    ],
-    roles: { skin: 3, helmet: 2, hair: 5, beard: 6, mustache: 7 },
-    head: new THREE.Vector3(0, hy, 0.15),
-    weapon: new THREE.Vector3(0.3, 1.3, 0.9),
-  };
-}
 
-/** Compatibilidade: só as partes. */
-export function conquistadorParts(m: PsxMaterials, o: { tabard: string; trim: string }): Part[] {
-  return conquistadorModel(m, o).parts;
-}
 
 export function arrowGeo(): THREE.BufferGeometry {
   return merge([box(0.05, 0.05, 1.1), box(0.14, 0.02, 0.2, 0, 0, -0.5)]);
@@ -171,47 +115,6 @@ export function bannerPart(m: PsxMaterials, o: { tabard: string; trim: string })
 }
 
 // ---------- moderno ----------
-
-/** Pintura facial de camuflagem: faixas escuras sobre a cor da pele. */
-function facePaintTex(skin: string) {
-  return canvasTexture(8, (g) => {
-    g.fillStyle = skin; g.fillRect(0, 0, 8, 8);
-    g.fillStyle = '#1f2a14'; g.fillRect(0, 2, 8, 1); g.fillRect(0, 5, 8, 2);
-    g.fillStyle = '#3d4a22'; g.fillRect(0, 3, 3, 1); g.fillRect(5, 4, 3, 1);
-  });
-}
-
-/**
- * Soldado moderno caricato. `traits` controla altura, porte, cabeça, pele, cabelo,
- * capacete (ou chapéu de selva), pintura facial, barba e bigode.
- */
-export function modernSoldier(m: PsxMaterials, camo: string, traits?: Traits): { group: THREE.Group; muzzle: THREE.Vector3; head: THREE.Vector3; weapon: THREE.Vector3 } {
-  const tr: Traits = traits ?? { height: 1, build: 1, head: 1, skin: '#b08566', hair: '#1c140d', beard: false, mustache: false, facePaint: false, helmet: true, patch: false, earring: false };
-  const H = tr.head;
-  const hy = 1.64 + 0.18 * H;
-  const camoMat = m.lambert({ map: tex.camo(camo) });
-  const dark = m.lambert({ map: tex.dark() });
-  const hairMat = m.lambert({ color: tr.hair });
-  const skinMat = tr.facePaint ? m.lambert({ map: facePaintTex(tr.skin) }) : m.lambert({ color: tr.skin });
-  const g = new THREE.Group();
-  g.add(
-    new THREE.Mesh(merge([box(0.26, 0.8, 0.3, -0.17, 0.4, 0), box(0.26, 0.8, 0.3, 0.17, 0.4, 0), box(0.66, 0.8, 0.4, 0, 1.2, 0)]), camoMat),
-    new THREE.Mesh(box(0.72, 0.5, 0.46, 0, 1.3, 0), m.lambert({ color: '#3a3d27' })), // colete
-    new THREE.Mesh(merge([box(0.36 * H, 0.38 * H, 0.36 * H, 0, hy, 0), box(0.1 * H, 0.12 * H, 0.1 * H, 0, hy - 0.03 * H, 0.21 * H)]), skinMat), // cabeça + nariz
-    new THREE.Mesh(merge([box(0.18, 0.18, 0.62, -0.26, 1.36, 0.24), box(0.18, 0.18, 0.62, 0.26, 1.36, 0.24)]), camoMat), // braços
-    new THREE.Mesh(merge([box(0.08, 0.13, 0.95, 0.12, 1.42, 0.5), box(0.06, 0.2, 0.08, 0.12, 1.3, 0.35)]), dark), // fuzil
-  );
-  if (tr.helmet) g.add(new THREE.Mesh(box(0.48 * H, 0.22 * H, 0.5 * H, 0, hy + 0.22 * H, 0), m.lambert({ map: tex.camo('#565a35', 21) })));
-  else {
-    // Chapéu de selva (bonné/boonie) de aba larga.
-    g.add(new THREE.Mesh(merge([box(0.8 * H, 0.04, 0.8 * H, 0, hy + 0.15 * H, 0), box(0.42 * H, 0.16 * H, 0.42 * H, 0, hy + 0.24 * H, 0)]), camoMat));
-    g.add(new THREE.Mesh(box(0.38 * H, 0.06 * H, 0.38 * H, 0, hy + 0.17 * H, -0.02), hairMat));
-  }
-  if (tr.beard) g.add(new THREE.Mesh(box(0.34 * H, 0.16 * H, 0.1 * H, 0, hy - 0.15 * H, 0.15 * H), hairMat));
-  if (tr.mustache) g.add(new THREE.Mesh(box(0.3 * H, 0.05 * H, 0.06 * H, 0, hy - 0.08 * H, 0.2 * H), hairMat));
-  g.scale.set(tr.build, tr.height, tr.build);
-  return { group: g, muzzle: new THREE.Vector3(0.12, 1.42, 1.0), head: new THREE.Vector3(0, hy, 0.2), weapon: new THREE.Vector3(0.12, 1.42, 0.6) };
-}
 
 export function jeep(m: PsxMaterials, color: string): { group: THREE.Group; headlights: THREE.Vector3[]; lamps: THREE.Mesh } {
   const body = m.lambert({ map: tex.camo(color, 31) });

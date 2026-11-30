@@ -31,4 +31,4 @@ if (!id) {
 
 const { segments } = await resolveSegments(id, values);
 const spec = values.beats ?? values.beat;
-await renderVideo({ id, out: values.out ?? `out/${id}${beatsSuffix(spec)}.mp4`, crf: values.crf!, segments });
+await renderVideo({ id, out: values.out ?? `out/${id}/video${beatsSuffix(spec)}.mp4`, crf: values.crf!, segments });

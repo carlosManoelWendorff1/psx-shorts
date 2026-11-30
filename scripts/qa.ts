@@ -1,11 +1,11 @@
 /**
  * QA de um episódio sem renderizar o vídeo inteiro.
  *
- *   npm run qa -- <episodio> [--stills 3] [--beats 3,5-7] [--out out/qa/<id>]
+ *   npm run qa -- <episodio> [--stills 3] [--beats 3,5-7] [--out out/<id>/qa]
  *
  * Para cada beat: tira quadros (início/meio/fim), mede luminância do quadro 3D, testa a câmera
  * (colada/dentro de malha, alvo tapado), âncoras, legenda x tempo e narração. Mede o LUFS do mix.wav.
- * Saída: out/qa/<id>/contact.png, beat-NN.png, report.json e report.md.
+ * Saída: out/<id>/qa/contact.png, beat-NN.png, report.json e report.md.
  * Sai com código 1 se houver erros (avisos não falham).
  */
 import { spawnSync } from 'node:child_process';
@@ -75,7 +75,7 @@ interface BeatReport {
 }
 
 const { ep, tl, manifest } = await loadEpisode(id);
-const outDir = resolve(ROOT, values.out ?? `out/qa/${id}`);
+const outDir = resolve(ROOT, values.out ?? `out/${id}/qa`);
 rmSync(outDir, { recursive: true, force: true });
 mkdirSync(resolve(outDir, 'frames'), { recursive: true });
 

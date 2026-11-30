@@ -15,7 +15,7 @@ declare global {
 }
 
 const kind = new URLSearchParams(location.search).get('kind') ?? 'banner';
-const base = episodes['piloto-selva-vs-caravelas'];
+const base = episodes['arquivo-001-selva-vs-caravelas'];
 
 /** Atores escondidos/visíveis em todas as peças. */
 const CAST = {
@@ -91,65 +91,6 @@ const SHOTS: Record<string, Shot> = {
       outlined(g, 'ARQUIVO #001', w / 2 + 773 - 40, sy + 92, '#efe9dc', 6);
     },
   },
-  // Capa vertical para o Short (TikTok/Instagram permitem enviar capa).
-  capa: {
-    width: 1080, height: 1920, psxHeight: 640,
-    beat: {
-      duration: 1, caption: '', narration: '',
-      env: { night: 0.3, fog: -0.3 },
-      actions: { ...CAST, selva: { poses: ['proneAim', 'proneBinoculars', 'proneAim', 'proneAim', 'proneAim'], face: 40 } },
-      camera: { from: { look: 'selva', orbit: { dist: 5.5, yaw: 220, height: 2.4 }, fov: 56 }, shake: 0 },
-    },
-    draw: (g, w, h) => {
-      const top = g.createLinearGradient(0, 0, 0, h * 0.42);
-      top.addColorStop(0, 'rgba(0,0,0,0.85)');
-      top.addColorStop(1, 'rgba(0,0,0,0)');
-      g.fillStyle = top;
-      g.fillRect(0, 0, w, h * 0.42);
-      const bot = g.createLinearGradient(0, h * 0.62, 0, h);
-      bot.addColorStop(0, 'rgba(0,0,0,0)');
-      bot.addColorStop(1, 'rgba(0,0,0,0.85)');
-      g.fillStyle = bot;
-      g.fillRect(0, h * 0.62, w, h * 0.38);
-      title(g, w / 2, 250, 170, '5 vs 200');
-      subtitle(g, w / 2, 340, 58, 'GUERREIROS DE SELVA × PORTUGUESES');
-      title(g, w / 2, h - 330, 150, '30 DIAS');
-      subtitle(g, w / 2, h - 240, 58, 'NA AMAZÔNIA');
-      rec(g, 60, 70, 1.4);
-    },
-  },
-  // Capa do Arquivo #002: os seis na praia, de costas, mirando o galeão em chamas na enseada.
-  'capa-002': {
-    episode: 'arquivo-002-bope-vs-piratas',
-    width: 1080, height: 1920, psxHeight: 640,
-    beat: {
-      duration: 1, caption: '', narration: '',
-      env: { night: 0.55, fog: -0.2 },
-      actions: {
-        ...Object.fromEntries(['capitao', 'sentinelas', 'dormindo', 'remadores1', 'remadores2', 'desembarque', 'rendidos'].map((id) => [id, { hidden: true }])),
-        galeao: { fire: 0.75, lanterns: true },
-        opFinal: { hidden: false, poses: ['aim', 'crouchAim', 'aim', 'aim', 'crouchAim', 'aim'] },
-      },
-      camera: { from: { look: 'opFinal', orbit: { dist: 7, yaw: 145, height: 1.6 }, fov: 62 }, shake: 0 },
-    },
-    draw: (g, w, h) => {
-      const top = g.createLinearGradient(0, 0, 0, h * 0.42);
-      top.addColorStop(0, 'rgba(0,0,0,0.85)');
-      top.addColorStop(1, 'rgba(0,0,0,0)');
-      g.fillStyle = top;
-      g.fillRect(0, 0, w, h * 0.42);
-      const bot = g.createLinearGradient(0, h * 0.62, 0, h);
-      bot.addColorStop(0, 'rgba(0,0,0,0)');
-      bot.addColorStop(1, 'rgba(0,0,0,0.85)');
-      g.fillStyle = bot;
-      g.fillRect(0, h * 0.62, w, h * 0.38);
-      title(g, w / 2, 250, 170, '6 vs 120');
-      subtitle(g, w / 2, 340, 58, 'BOPE × PIRATAS DO CARIBE');
-      title(g, w / 2, h - 330, 150, '7 DIAS');
-      subtitle(g, w / 2, h - 240, 58, 'NUMA ILHA');
-      rec(g, 60, 70, 1.4);
-    },
-  },
 };
 
 // Tipografia "fita VHS" (título, subtítulo, REC): compartilhada com o HUD em src/engine/vhsText.ts.
@@ -160,6 +101,46 @@ function vignette(g: CanvasRenderingContext2D, w: number, h: number, k: number) 
   r.addColorStop(1, `rgba(0,0,0,${k})`);
   g.fillStyle = r;
   g.fillRect(0, 0, w, h);
+}
+
+// ---------- capas dos episódios (historias/<id>/capa.ts) ----------
+
+/** Capa vertical de um episódio: um quadro do próprio episódio + duas linhas de texto em cima e duas embaixo. */
+export interface Capa {
+  /** [título grande, subtítulo] no topo, ex.: ['6 vs 120', 'BOPE × PIRATAS DO CARIBE']. */
+  top: [string, string];
+  /** [título grande, subtítulo] embaixo, ex.: ['7 DIAS', 'NUMA ILHA']. */
+  bottom: [string, string];
+  /** Cena da capa (como um beat: env, actions, camera). */
+  beat: Omit<EpisodeInput['beats'][number], 'duration' | 'caption'>;
+}
+
+const capas = import.meta.glob<{ default: Capa }>('../historias/*/capa.ts', { eager: true });
+for (const [path, mod] of Object.entries(capas)) {
+  const id = path.split('/').at(-2)!;
+  const c = mod.default;
+  SHOTS[`capa-${id}`] = {
+    episode: id,
+    width: 1080, height: 1920, psxHeight: 640,
+    beat: { duration: 1, caption: '', narration: '', ...c.beat },
+    draw: (g, w, h) => {
+      const top = g.createLinearGradient(0, 0, 0, h * 0.42);
+      top.addColorStop(0, 'rgba(0,0,0,0.85)');
+      top.addColorStop(1, 'rgba(0,0,0,0)');
+      g.fillStyle = top;
+      g.fillRect(0, 0, w, h * 0.42);
+      const bot = g.createLinearGradient(0, h * 0.62, 0, h);
+      bot.addColorStop(0, 'rgba(0,0,0,0)');
+      bot.addColorStop(1, 'rgba(0,0,0,0.85)');
+      g.fillStyle = bot;
+      g.fillRect(0, h * 0.62, w, h * 0.38);
+      title(g, w / 2, 250, 170, c.top[0]);
+      subtitle(g, w / 2, 340, 58, c.top[1]);
+      title(g, w / 2, h - 330, 150, c.bottom[0]);
+      subtitle(g, w / 2, h - 240, 58, c.bottom[1]);
+      rec(g, 60, 70, 1.4);
+    },
+  };
 }
 
 // ---------- render ----------

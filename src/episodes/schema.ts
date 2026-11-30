@@ -299,16 +299,23 @@ export type Person = z.infer<typeof Person>;
 export const ArmyDef = z.object({
   id: z.string(),
   kind: z.literal('army'),
+  /** Tipo de soldado: infantaria/cavalaria/arqueiros medievais (rígidos), conquistador português e pirata (articulados). */
   unit: z.enum(['infantry', 'cavalry', 'archers', 'conquistador', 'pirate']).default('infantry'),
+  /** Colunas da formação (ignorado com `spots`). */
   cols: z.number().int().positive(),
+  /** Fileiras da formação (ignorado com `spots`). */
   rows: z.number().int().positive(),
   /** Espaço entre soldados. Padrão: 1.4 (infantaria) / 2.4 (cavalaria). */
   spacing: z.number().optional(),
   /** Centro da primeira fileira. O exército olha para +z. */
   front: Vec3,
+  /** Cor principal da roupa (gibão, colete do pirata, estandarte). */
   tabard: z.string().default('#6e1212'),
+  /** Cor de detalhe (faixa, acabamento). */
   trim: z.string().default('#b8932a'),
+  /** Um estandarte a cada N soldados (0 = nenhum). */
   bannerEvery: z.number().int().default(0),
+  /** Uma tocha a cada N soldados (acesa à noite). */
   torchEvery: z.number().int().default(7),
   /** Para onde os soldados olham (radianos, 0 = +z). Só visual: a marcha continua em z. */
   yaw: z.number().default(0),
@@ -319,12 +326,8 @@ export const ArmyDef = z.object({
   elevation: z.number().optional(),
   /** Soldados só aparecem quando passam deste z (saindo de um portal). */
   emergeAt: z.number().optional(),
+  /** Poça de sangue sob quem cai. */
   gore: z.boolean().default(true),
-  /**
-   * Soldados articulados (esqueleto com mãos, passadas, recarga, mortes variadas).
-   * Padrão: ligado para `conquistador` e `pirate`; os outros tipos continuam rígidos.
-   */
-  rigged: z.boolean().optional(),
 });
 export type ArmyDef = z.infer<typeof ArmyDef>;
 

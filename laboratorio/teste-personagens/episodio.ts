@@ -1,4 +1,4 @@
-import { defineEpisode, type Vec3 } from './schema';
+import { defineEpisode, type Vec3 } from '../../src/episodes/schema';
 
 /**
  * Teste dos personagens do Arquivo #002: piratas (traços sorteados: tricórnio/bandana, barba,

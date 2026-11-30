@@ -1,5 +1,5 @@
-import { detail, follow, wide } from '../engine/camera/macros';
-import { defineEpisode } from './schema';
+import { detail, follow, wide } from '../../src/engine/camera/macros';
+import { defineEpisode } from '../../src/episodes/schema';
 
 /**
  * Teste visual da ilha (Arquivo #002): enseada com o galeão pirata, ruínas do forte espanhol no alto da praia,

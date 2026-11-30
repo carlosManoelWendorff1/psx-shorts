@@ -1,4 +1,4 @@
-import { defineEpisode } from './schema';
+import { defineEpisode } from '../../src/episodes/schema';
 
 /**
  * Exército medieval x 5 soldados modernos com um jipe, dia a dia.

@@ -1,5 +1,5 @@
-import { closeup, crane, detail, follow, full, group, medium, overShoulder, pov, wide } from '../engine/camera/macros';
-import { defineEpisode, type Vec3 } from './schema';
+import { closeup, crane, detail, follow, full, group, medium, overShoulder, pov, wide } from '../../src/engine/camera/macros';
+import { defineEpisode, type Vec3 } from '../../src/episodes/schema';
 
 /**
  * PILOTO — 5 guerreiros de selva vs. 200 colonizadores portugueses. 30 dias na Amazônia.
@@ -25,7 +25,7 @@ for (const z of [14, 20, 26]) for (const x of [-9, -4.5, 4.5, 9]) TENTS.push([x,
 const LOOK_PT = { head: 1.5, height: [0.92, 1.06] as [number, number], build: [1, 1.2] as [number, number], skin: ['#f0c9a4', '#e3b68c', '#d9a57a'], mustache: 0.8, beard: 0.4, helmet: 1 };
 
 export default defineEpisode({
-  id: 'piloto-selva-vs-caravelas',
+  id: 'arquivo-001-selva-vs-caravelas',
   title: 'Guerreiros de selva vs. caravelas portuguesas — 30 dias',
   world: {
     ground: 'grass',

@@ -386,7 +386,9 @@ function death(kind: DeathKind) {
 // ---------- a biblioteca ----------
 
 export const POSE_LIB: Record<string, PoseFn> = {
+  /** Parado, respirando, arma em "pronto baixo". */
   idle: (c) => breathe(base(c), c),
+  /** Parado varrendo o horizonte com a cabeça e o tronco (vigia). */
   lookAround: (c) => {
     const p = base(c);
     const ph = c.t + c.ph;
@@ -398,7 +400,9 @@ export const POSE_LIB: Record<string, PoseFn> = {
     p.legL[2] += Math.max(0, Math.sin(ph * 0.2)) * 0.15; // apoia o peso numa perna
     return p;
   },
+  /** Andando (passada pela distância percorrida). */
   walk: (c) => stride(breathe(base(c), c, 0.25), c, WALK),
+  /** Patrulha: anda devagar com a arma baixa, olhando para os lados. */
   patrol: (c) => {
     const p = stride(base(c), c, PATROL);
     p.weapon = lowReady(c, 0.45);
@@ -414,6 +418,7 @@ export const POSE_LIB: Record<string, PoseFn> = {
     p.handL = swingArm(c, WALK, -1);
     return p;
   },
+  /** Correndo, tronco inclinado, arma junto ao peito. */
   run: (c) => {
     const p = stride(base(c), c, RUN);
     p.torso[0] += 0.28;
@@ -421,7 +426,9 @@ export const POSE_LIB: Record<string, PoseFn> = {
     p.weapon = { f: 'torso', p: [0.16, 0.42, 0.28], r: [-0.2, -0.75, 0.3] };
     return p;
   },
+  /** Agachado num joelho, respirando. */
   crouch: (c) => breathe(kneel(base(c)), c),
+  /** Em pé mirando, arma no ombro (segue aimYaw/aimPitch). */
   aim: (c) => {
     const p = base(c);
     p.torso = [0.02, 0.42 + (c.aimYaw ?? 0) * 0.6, 0];
@@ -433,6 +440,7 @@ export const POSE_LIB: Record<string, PoseFn> = {
     p.handL = gripL(c, [-0.2, -1, 0]);
     return p;
   },
+  /** Ajoelhado mirando. */
   crouchAim: (c) => {
     const p = kneel(base(c));
     p.torso = [0.08, 0.42 + (c.aimYaw ?? 0) * 0.6, 0];
@@ -442,6 +450,7 @@ export const POSE_LIB: Record<string, PoseFn> = {
     p.handL = gripL(c, [-0.2, -1, 0]);
     return p;
   },
+  /** Deitado, arma à frente, sem mirar. */
   prone: (c) => {
     const p = lying(base(c), 0.18);
     p.weapon = proneWeapon(c, 0);
@@ -449,6 +458,7 @@ export const POSE_LIB: Record<string, PoseFn> = {
     p.handL = gripL(c, [-1, -0.4, 0]);
     return breathe(p, c, 0.5);
   },
+  /** Deitado mirando (atirador). */
   proneAim: (c) => {
     const p = lying(base(c), 0.3);
     p.head = [-1.15, 0, 0.12];
@@ -457,6 +467,7 @@ export const POSE_LIB: Record<string, PoseFn> = {
     p.handL = gripL(c, [-1, -0.4, 0]);
     return p;
   },
+  /** Rastejando (anda com o `move`). */
   crawl: (c) => {
     const p = lying(base(c), 0.15);
     p.weapon = proneWeapon(c, 0);
@@ -474,6 +485,7 @@ export const POSE_LIB: Record<string, PoseFn> = {
     }
     return p;
   },
+  /** Ajoelhado olhando de binóculo; fuzil nas costas. */
   binoculars: (c) => {
     const p = slung(kneel(base(c)), c);
     p.torso = [0.05, 0, 0];
@@ -485,6 +497,7 @@ export const POSE_LIB: Record<string, PoseFn> = {
     p.head[1] = Math.sin(ph * 0.35) * 0.25; // varre devagar
     return p;
   },
+  /** Deitado olhando de binóculo. */
   proneBinoculars: (c) => {
     const p = slung(lying(base(c), 0.35), c);
     p.head = [-1.2, 0, 0];
@@ -495,6 +508,7 @@ export const POSE_LIB: Record<string, PoseFn> = {
     p.head[1] = Math.sin(ph * 0.35) * 0.2;
     return p;
   },
+  /** Cavando com a pá em ciclo (finca, empurra, joga a terra). */
   dig: (c) => {
     const p = slung(base(c), c);
     p.show.shovel = 1;
@@ -516,6 +530,7 @@ export const POSE_LIB: Record<string, PoseFn> = {
     p.handL = at('shovel', [0, 0, 0.32], [-1, -0.6, -0.2]);
     return p;
   },
+  /** Sentado no chão, arma nas costas. */
   sit: (c) => {
     const p = slung(base(c), c);
     p.legL = [-2.15, 0.28, 1.55];
@@ -677,10 +692,15 @@ export const POSE_LIB: Record<string, PoseFn> = {
     p.legR = [0.3, -0.1, 0.15];
     return p;
   },
+  /** Susto: encolhe, vira e ergue a arma (automático quando alguém cai perto). */
   startled,
+  /** Recarga: arcabuz/mosquete ~6 s com vareta; fuzil troca o carregador. */
   reload: (c) => (c.w.kind === 'arquebus' ? reloadArquebus(c) : reloadRifle(c)),
+  /** Morte caindo de costas (tiro de frente). */
   deathBack: death('back'),
+  /** Morte de joelhos e de bruços (tiro por trás). */
   deathKnees: death('knees'),
+  /** Morte caindo de lado (tiro de lado). */
   deathSide: death('side'),
 };
 

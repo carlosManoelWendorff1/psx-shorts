@@ -17,7 +17,10 @@
     "make": "tsx scripts/make.ts",
     "voices": "tsx scripts/voices.ts",
     "refs": "tsx scripts/refs.ts",
-    "brand": "tsx scripts/brand.ts"
+    "brand": "tsx scripts/brand.ts",
+    "novo": "tsx scripts/novo.ts",
+    "pacote": "tsx scripts/pacote.ts",
+    "catalogo": "tsx scripts/catalogo.ts"
   },
   "dependencies": {
     "msedge-tts": "^2.1.1",

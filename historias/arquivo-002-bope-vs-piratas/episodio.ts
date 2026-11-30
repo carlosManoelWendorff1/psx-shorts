@@ -1,5 +1,5 @@
-import { closeup, crane, detail, follow, group, pov, wide } from '../engine/camera/macros';
-import { defineEpisode, type Vec3 } from './schema';
+import { closeup, crane, detail, follow, group, pov, wide } from '../../src/engine/camera/macros';
+import { defineEpisode, type Vec3 } from '../../src/episodes/schema';
 
 /**
  * ARQUIVO #002 — 6 operadores do Bope vs 120 piratas do Caribe. 7 dias numa ilha.

@@ -1,17 +1,18 @@
 /**
- * Exporta a identidade visual do canal em PNG: avatar, logo, banner e capa do piloto.
+ * Exporta a identidade visual do canal (avatar, logo, banner → out/branding/) e as capas dos episódios (→ out/<id>/capa.png).
  *
  *   npm run brand            → out/branding/*.png
  */
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import puppeteer from 'puppeteer-core';
 import { createServer } from 'vite';
-import { ROOT } from './lib/episode';
+import { outDir, ROOT } from './lib/episode';
 import { findChrome } from './lib/chrome';
 
-// `npm run brand -- capa-002` exporta só as peças pedidas.
-const KINDS = process.argv.slice(2).length ? process.argv.slice(2) : ['avatar', 'logo', 'banner', 'capa', 'capa-002'];
+// Peças do canal + uma capa por história com capa.ts. `npm run brand -- capa-<id>` exporta só a pedida.
+const CAPAS = readdirSync(resolve(ROOT, 'historias')).filter((id) => existsSync(resolve(ROOT, 'historias', id, 'capa.ts'))).map((id) => `capa-${id}`);
+const KINDS = process.argv.slice(2).length ? process.argv.slice(2) : ['avatar', 'logo', 'banner', ...CAPAS];
 const dir = resolve(ROOT, 'out/branding');
 mkdirSync(dir, { recursive: true });
 
@@ -27,9 +28,11 @@ try {
     await page.goto(`http://localhost:${port}/brand.html?kind=${kind}`);
     await page.waitForFunction(() => window.__brand?.ready === true, { timeout: 120_000 });
     const url = await page.evaluate(() => window.__brand!.png());
-    const file = resolve(dir, `${kind}.png`);
+    // Capas vão para a pasta do episódio (out/<id>/capa.png); o resto, para out/branding/.
+    const file = kind.startsWith('capa-') ? resolve(outDir(kind.slice(5)), 'capa.png') : resolve(dir, `${kind}.png`);
+    mkdirSync(resolve(file, '..'), { recursive: true });
     writeFileSync(file, Buffer.from(url.slice(url.indexOf(',') + 1), 'base64'));
-    console.log(`  ✔ out/branding/${kind}.png`);
+    console.log(`  ✔ ${file.slice(ROOT.length + 1)}`);
     await page.close();
   }
 } finally {

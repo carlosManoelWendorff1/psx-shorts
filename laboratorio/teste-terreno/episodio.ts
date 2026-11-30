@@ -1,4 +1,4 @@
-import { defineEpisode, type Vec3 } from './schema';
+import { defineEpisode, type Vec3 } from '../../src/episodes/schema';
 
 /**
  * Episódio de teste do terreno (E7/E8): cova de estacas sendo cavada, tapada e cedendo; buraco da fogueira

@@ -4,9 +4,10 @@ import { ArmyAction, FLIGHT, volleyTimes, type Event } from '../actions';
 import { ARQ_RAISE, ARQ_RECOVER, ARQ_RELOAD, combatAgenda, DEATH_CONTACT, lastShotBefore, type DeathName, type ShotEvent } from '../combat';
 import type { PoseMix } from '../anim/animator';
 import { Puffs } from './Puffs';
-import { archerParts, arrowGeo, bannerPart, box, cavalryParts, conquistadorModel, cyl, knightParts, merge, type FaceRoles, type Part } from '../models';
+import { archerParts, arrowGeo, bannerPart, box, cavalryParts, cyl, knightParts, merge, type FaceRoles, type Part } from '../models';
 import { rollTraits, type Traits } from '../traits';
 import { personMatrix, solveMix, terrainTilt } from '../anim/animator';
+import { seatOf } from '../ride';
 import { conquistadorBody, pirateBody, type Role } from '../anim/bodies';
 import { ARQUEBUS, DEATHS } from '../anim/poses';
 import { B, newSolved, type Solved } from '../anim/skeleton';
@@ -135,7 +136,7 @@ export class Army implements Entity {
         });
 
     let parts: Part[];
-    this.rigged = (def.unit === 'conquistador' || def.unit === 'pirate') && def.rigged !== false;
+    this.rigged = def.unit === 'conquistador' || def.unit === 'pirate';
     if (this.rigged) {
       // Português articulado: uma InstancedMesh por parte, cada uma presa a um osso.
       const body = def.unit === 'pirate' ? pirateBody(ctx.mats, def, def.look.head) : conquistadorBody(ctx.mats, def, def.look.head);
@@ -149,12 +150,6 @@ export class Army implements Entity {
       this.muzzleLocal = body.muzzle.clone();
       const m = () => new THREE.Matrix4();
       this.soldiers.forEach(() => { this.headM.push(m()); this.weaponM.push(m()); this.torsoM.push(m()); this.handLM.push(m()); });
-    } else if (def.unit === 'conquistador') {
-      const model = conquistadorModel(ctx.mats, def, def.look.head);
-      parts = model.parts;
-      this.roles = model.roles;
-      this.headLocal = model.head;
-      this.weaponLocal = model.weapon;
     } else {
       parts = def.unit === 'cavalry' ? cavalryParts(ctx.mats, def) : def.unit === 'archers' ? archerParts(ctx.mats, def) : knightParts(ctx.mats, def);
       this.headLocal = new THREE.Vector3(0, this.cavalry ? 2.9 : 1.87, 0.1);
@@ -356,14 +351,10 @@ export class Army implements Entity {
       if (this.rigged) {
         const args: RigArgs = { z, y, yaw: s.yaw + turned + this.def.yaw, hidden, dead, marching, off, torch: torchesOn && this.torchSet.has(i) };
         if (a.ride && !dead) {
-          // Embarcado: senta no assento i, de costas para a proa (remador), e acompanha o bote.
-          const seat = f.resolve(`${a.ride}.seat${i}`);
-          const bow = f.resolve(`${a.ride}.bow`), stern = f.resolve(`${a.ride}.stern`);
-          if (seat && Number.isFinite(seat.x)) {
-            args.x = seat.x; args.z = seat.z; args.y = seat.y - 0.55;
-            args.yaw = Math.atan2(bow.x - stern.x, bow.z - stern.z);
-            args.marching = false;
-          } else args.hidden = true;
+          // Embarcado: senta no assento i, olhando para a proa (remador), e acompanha o bote.
+          const seat = seatOf(f, a.ride, i);
+          if (seat) Object.assign(args, { x: seat.x, z: seat.z, y: seat.y - 0.55, yaw: seat.heading, marching: false });
+          else args.hidden = true;
         }
         this.args[i] = args;
         this.updateRigged(f, i, s, args);

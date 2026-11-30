@@ -33,7 +33,7 @@ const { segments } = await resolveSegments(id, values);
 const spec = values.beats ?? values.beat;
 await renderVideo({
   id,
-  out: values.out ?? `out/preview/${id}${beatsSuffix(spec)}.mp4`,
+  out: values.out ?? `out/${id}/preview${beatsSuffix(spec)}.mp4`,
   crf: '30',
   preset: 'veryfast',
   quality: 0.8,

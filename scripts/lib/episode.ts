@@ -15,10 +15,23 @@ export function ffmpeg(): string {
   return ffmpegPath;
 }
 
-/** Carrega e valida src/episodes/<id>.ts; aplica a narração gerada (se houver). */
+/** Pasta do episódio: historias/<id>/ ou laboratorio/<id>/. */
+export function episodeDir(id: string): string {
+  for (const base of ['historias', 'laboratorio']) {
+    const dir = resolve(ROOT, base, id);
+    if (existsSync(resolve(dir, 'episodio.ts'))) return dir;
+  }
+  throw new Error(`Episódio não encontrado: historias/${id}/episodio.ts (nem em laboratorio/). Crie com \`npm run novo -- ${id}\`.`);
+}
+
+/** Saída do episódio: out/<id>/ (video.mp4, capa.png, publicacao.md, qa/). */
+export function outDir(id: string): string {
+  return resolve(ROOT, 'out', id);
+}
+
+/** Carrega e valida o episódio; aplica a narração gerada (se houver). */
 export async function loadEpisode(id: string, withVoice = true): Promise<{ ep: Episode; tl: Timeline; manifest: VoiceManifest | null }> {
-  const file = resolve(ROOT, 'src/episodes', `${id}.ts`);
-  if (!existsSync(file)) throw new Error(`Episódio não encontrado: ${file}`);
+  const file = resolve(episodeDir(id), 'episodio.ts');
   const mod = (await import(pathToFileURL(file).href)) as { default: EpisodeInput };
   const parsed = Episode.safeParse(mod.default);
   if (!parsed.success) throw new Error(`Roteiro inválido:\n${parsed.error.issues.map((i) => `• ${i.path.join('.')}: ${i.message}`).join('\n')}`);
