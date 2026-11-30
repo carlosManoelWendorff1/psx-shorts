@@ -10,16 +10,20 @@
 - **Fase 2 (organização):** um episódio por pasta (`historias/`, `laboratorio/`), catálogo gerado do código,
   guias, comando `novo` e `pacote`.
 
+- **Fase 3, estúdio v1** (`npm run studio`): episódios com capa e etapas, página do episódio (player, capa, botões do pipeline
+  com log ao vivo, textos com "copiar", QA, roteiro, marcar publicado), ideias (guardar, status, virar episódio); abre no celular.
+- Narrador com a voz do Carlos (mais grave, 15% mais rápido).
+
 ## Próximo
 
-### Fase 3 — Estúdio (UI para o Carlos)
-App web local (`npm run studio`), uma página por vídeo, aberto também no celular pela rede Wi-Fi:
-- status das etapas (roteiro → voz → áudio → render → QA → publicado), com botões e progresso ao vivo;
-- player, mosaico de QA e miniaturas por cena;
-- pacote de publicação (`out/<id>/`) com botão "copiar" em cada texto;
-- títulos, descrição e comentário fixado sugeridos pela Claude API (3 opções; chave `ANTHROPIC_API_KEY` no `.env`, nunca versionada;
+### Estúdio v2
+- Títulos, descrição e comentário fixado sugeridos pela Claude API (3 opções; chave `ANTHROPIC_API_KEY` no `.env`, nunca versionada;
   sem chave, modelos de texto); hashtags de uma lista curada (`studio/hashtags.json`) + escolha da IA.
-- depois: biblioteca de todos os episódios (o "Netflix" do canal).
+- Escolher o quadro da capa pelo estúdio; miniaturas por cena.
+- Biblioteca de todos os episódios (o "Netflix" do canal).
+
+### Formato curto de comédia (30–60 s)
+- Narrador mais solto, cortes rápidos, piada final; variações de uma mesma cena (ex.: 100 homens vs 1 urso).
 
 ### Motor (vêm das histórias)
 - Soldados que se abrigam e recuam em escalões (hoje: avanço em linha reta).

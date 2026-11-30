@@ -6,7 +6,7 @@ dados de cena, capa e textos de publicação. O motor é o mesmo para todas as h
 ## Onde está cada coisa
 
 ```
-historias/<id>/        um episódio publicado/planejado: roteiro.md, episodio.ts, capa.ts, publicacao.md
+historias/<id>/        um episódio: roteiro.md, episodio.ts, capa.ts, publicacao.md, estado.json (publicado?)
 laboratorio/<id>/      episódios de teste do motor (poses, terreno, combate, ilha, personagens)
 series/                bíblias de séries (ex.: Portal)
 src/engine/            o motor 3D (genérico: não sabe de nenhuma história)
@@ -14,7 +14,9 @@ src/engine/            o motor 3D (genérico: não sabe de nenhuma história)
 src/audio/             síntese de efeitos, foley, ambiente, trilha, loudness
 src/episodes/          formato do episódio (schema.ts) e o carregador
 src/qa/                diagnósticos usados pelo `npm run qa`
-scripts/               pipeline: voz, áudio, render, QA, capa, catálogo, pacote
+scripts/               pipeline: voz, áudio, render, QA, capa, catálogo, pacote, estúdio (studio.ts)
+studio/                interface do estúdio (HTML/CSS/JS, sem framework)
+ideias.json            ideias de vídeos (o estúdio lê e grava)
 tools/tts-local/       voz local (Chatterbox)
 docs/                  guias (abaixo)
 out/<id>/              saída de cada episódio: video.mp4, capa.png, publicacao.md, qa/
@@ -34,7 +36,8 @@ out/<id>/              saída de cada episódio: video.mp4, capa.png, publicacao
 
 ```powershell
 npm install
-npm run dev                     # player em http://localhost:5173
+npm run studio                  # estúdio: episódios, ideias, botões do pipeline (abre no celular pela rede Wi-Fi)
+npm run dev                     # player de desenvolvimento em http://localhost:5173
 npm run novo -- <id>            # cria historias/<id>/ com os modelos
 npm run make -- <id>            # voz → áudio → MP4
 npm run qa -- <id>              # mosaico + problemas, antes do render

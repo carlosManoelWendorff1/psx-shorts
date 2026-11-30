@@ -1,0 +1,42 @@
+[
+  {
+    "id": "i-urso",
+    "titulo": "100 homens vs 1 urso",
+    "formato": "comedia",
+    "notas": "Série de shorts de 30–60 s, mesma cena trocando os parâmetros:\n- 100 homens desarmados vs 1 urso\n- 100 homens armados vs 1 urso\n- 100 homens vs 1 urso armado\n- urso de armadura...\nTom de comédia, piada no final.",
+    "status": "ideia",
+    "criada": "2026-11-30"
+  },
+  {
+    "id": "i-prf",
+    "titulo": "Blitz da PRF numa nave caída com 10 soldados espaciais (sobrecarregada de cigarro paraguaio)",
+    "formato": "comedia",
+    "notas": "Soldados espaciais com armadura e nome PRÓPRIOS (nada de stormtrooper: direitos autorais). PRF: nome pode, farda genérica com texto, sem brasão.",
+    "status": "ideia",
+    "criada": "2026-11-30"
+  },
+  {
+    "id": "i-roma",
+    "titulo": "Pelotão moderno vs legião romana",
+    "formato": "versus",
+    "notas": "Reaproveita exército medieval, combate e mapa tático.",
+    "status": "ideia",
+    "criada": "2026-11-30"
+  },
+  {
+    "id": "i-bandeirantes",
+    "titulo": "Esquadrão de selva vs bandeirantes",
+    "formato": "versus",
+    "notas": "Reaproveita Amazônia, armadilhas e portugueses articulados.",
+    "status": "ideia",
+    "criada": "2026-11-30"
+  },
+  {
+    "id": "i-napoleao",
+    "titulo": "Blindado vs cavalaria de Napoleão",
+    "formato": "versus",
+    "notas": "Blindado e cavalaria já existem.",
+    "status": "ideia",
+    "criada": "2026-11-30"
+  }
+]

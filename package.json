@@ -20,7 +20,8 @@
     "brand": "tsx scripts/brand.ts",
     "novo": "tsx scripts/novo.ts",
     "pacote": "tsx scripts/pacote.ts",
-    "catalogo": "tsx scripts/catalogo.ts"
+    "catalogo": "tsx scripts/catalogo.ts",
+    "studio": "tsx scripts/studio.ts"
   },
   "dependencies": {
     "msedge-tts": "^2.1.1",
