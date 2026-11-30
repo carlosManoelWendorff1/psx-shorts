@@ -5,12 +5,23 @@
 
 ## Entidades (`entities: [{ id, kind, ... }]`)
 
+### `bear`
+Urso caricato (ver engine/entities/Bear.ts): poses idle, walk, run, roar, swipe, sit.
+
+| campo | tipo | o que faz |
+|---|---|---|
+| `pos` | Vec3 |  |
+| `facing` | number = 0 | Para onde olha no começo (graus; 0 = +z, 90 = +x). |
+| `scale` | number = 1 | Tamanho (1 = urso-pardo adulto, ~1 m no ombro). |
+| `color` | string = '#5b3b23' | Cor do pelo (pardo; '#1c1a18' = urso-negro; '#e8e2d2' = polar). |
+| `muzzle` | string = '#a07850' | Cor do focinho e da barriga. |
+
 ### `army`
 
 
 | campo | tipo | o que faz |
 |---|---|---|
-| `unit` | infantry \| cavalry \| archers \| conquistador \| pirate | Tipo de soldado: infantaria/cavalaria/arqueiros medievais (rígidos), conquistador português e pirata (articulados). |
+| `unit` | infantry \| cavalry \| archers \| conquistador \| pirate \| civil | Tipo de soldado: infantaria/cavalaria/arqueiros medievais (rígidos), conquistador português e pirata (articulados), e `civil`: homem comum desarmado (camiseta colorida, jeans, tênis, boné às vezes), articulado. |
 | `cols` | number | Colunas da formação (ignorado com `spots`). |
 | `rows` | number | Fileiras da formação (ignorado com `spots`). |
 | `spacing` | number? | Espaço entre soldados. Padrão: 1.4 (infantaria) / 2.4 (cavalaria). |
@@ -34,6 +45,8 @@
 | `killsPerSec` | number = 0 | Soldados que caem por segundo. |
 | `kill` | number? | Exatamente N soldados caem durante este beat (na segunda metade). |
 | `torches` | boolean? | Força tochas acesas/apagadas. Padrão: acesas à noite. |
+| `stopAt` | number? | Linha em z que ninguém atravessa andando: quem chega para e se amontoa atrás dela, cada um a uma distância diferente (ex.: a multidão para na frente do urso). Vale para o sentido da marcha neste beat. |
+| `fling` | z = 3? | Arremesso: algo forte em `from` [x, z] (a patada do urso) joga longe, `rate` por segundo, o vivo mais perto dentro de `reach` metros. Voam girando, caem de costas e ficam no chão (nocaute, sem sangue). |
 | `hidden` | boolean = false | Esconde o exército inteiro neste beat (ex.: ainda não desembarcou). |
 | `pose` | string? | Pose dos soldados articulados (portugueses): idle, lookAround, patrol, march, aim, reload, startled, crouch, crouchAim, signal... Sem isso: `march`/`run` quando anda, `idle` parado. Mortes são automáticas. |
 | `ride` | string? | Embarcados: o soldado i senta no assento i do bote (`ride: 'bote1'`), de costas para a proa, e anda com ele. Pose padrão: `row`. |
@@ -397,5 +410,5 @@ Bote: a remo (piratas, até 10 lugares) ou inflável preto tático com motor de 
 
 ## Sons
 
-- **Efeitos pontuais** (`sfx: [{ sound, at, gain }]`): `portal`, `explosion`, `horn`, `whoosh`, `impact`, `radio`, `riser`, `boom`, `cannonBoom`, `bigExplosion`
+- **Efeitos pontuais** (`sfx: [{ sound, at, gain }]`): `portal`, `explosion`, `horn`, `whoosh`, `impact`, `radio`, `riser`, `boom`, `cannonBoom`, `bigExplosion`, `roar`, `punch`
 - **Foley automático** (sai sozinho das ações): `suppressed`, `step`, `runStep`, `heavyStep`, `crawl`, `brush`, `shovel`, `leaves`, `trap`, `bodyfall`, `armor`, `jingle`, `arquebus`, `ramrod`

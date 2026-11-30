@@ -12,7 +12,7 @@
  */
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { ambience } from '../src/audio/ambience';
+import { ambience, defaultBed } from '../src/audio/ambience';
 import { buildCues, buildLoops, marchLevel, type CueSound } from '../src/audio/cues';
 import { shipCues, shipLoops } from '../src/audio/shipCues';
 import { mixInto, mixPan, stereo, type Stereo } from '../src/audio/dsp';
@@ -22,7 +22,7 @@ import { score, scoreSegments } from '../src/audio/music';
 import { FOLEY_SOUNDS, shot, SOUNDS, SR, voiceChain, type Buf } from '../src/audio/synth';
 import { VOICE_DELAY } from '../src/episodes/schema';
 import { Rng } from '../src/engine/rng';
-import { decodeAudio, genDir, loadEpisode } from './lib/episode';
+import { decodeAudio, genDir, loadEpisode, outDir } from './lib/episode';
 
 const id = process.argv[2];
 if (!id) {
@@ -144,7 +144,8 @@ const place = (s: Stereo, below: number, trimDb: number) => {
   for (const ch of s) for (let i = 0; i < ch.length; i++) ch[i] *= g;
 };
 place(sfx, 8, trim(vol.sfx, 0.4));
-place(amb, 13, trim(vol.ambience, 0.35));
+// Campo aberto é quase só vento (ruído): no mesmo nível dos outros biomas vira chiado constante. Fica 8 LU mais baixo.
+place(amb, defaultBed(ep) === 'field' ? 21 : 13, trim(vol.ambience, 0.35));
 place(mus, 9, trim(vol.music, 0.35));
 // Efeitos: compressor/limitador suave do barramento — nenhuma pancada passa do pico da voz.
 {
@@ -208,28 +209,51 @@ const norm = normalizeLoudness(out, SR, target, tpCeil - 0.4);
 }
 
 // ---- WAV 16-bit estéreo (com dither TPDF) ----
-const data = Buffer.alloc(44 + N * 4);
-data.write('RIFF', 0);
-data.writeUInt32LE(36 + N * 4, 4);
-data.write('WAVEfmt ', 8);
-data.writeUInt32LE(16, 16);
-data.writeUInt16LE(1, 20);
-data.writeUInt16LE(2, 22);
-data.writeUInt32LE(SR, 24);
-data.writeUInt32LE(SR * 4, 28);
-data.writeUInt16LE(4, 32);
-data.writeUInt16LE(16, 34);
-data.write('data', 36);
-data.writeUInt32LE(N * 4, 40);
-const dither = new Rng(99);
-for (let i = 0; i < N; i++)
-  for (let ch = 0; ch < 2; ch++) {
-    const d = (dither.next() - dither.next()) / 32768;
-    const v = Math.max(-1, Math.min(1, out[ch][i] + d));
-    data.writeInt16LE(Math.round(v * 32767), 44 + i * 4 + ch * 2);
-  }
+function wav(st: Stereo): Buffer {
+  const data = Buffer.alloc(44 + N * 4);
+  data.write('RIFF', 0);
+  data.writeUInt32LE(36 + N * 4, 4);
+  data.write('WAVEfmt ', 8);
+  data.writeUInt32LE(16, 16);
+  data.writeUInt16LE(1, 20);
+  data.writeUInt16LE(2, 22);
+  data.writeUInt32LE(SR, 24);
+  data.writeUInt32LE(SR * 4, 28);
+  data.writeUInt16LE(4, 32);
+  data.writeUInt16LE(16, 34);
+  data.write('data', 36);
+  data.writeUInt32LE(N * 4, 40);
+  const dither = new Rng(99);
+  for (let i = 0; i < N; i++)
+    for (let ch = 0; ch < 2; ch++) {
+      const d = (dither.next() - dither.next()) / 32768;
+      const v = Math.max(-1, Math.min(1, st[ch][i] + d));
+      data.writeInt16LE(Math.round(v * 32767), 44 + i * 4 + ch * 2);
+    }
+  return data;
+}
+const data = wav(out);
 mkdirSync(genDir(id), { recursive: true });
 writeFileSync(resolve(genDir(id), 'mix.wav'), data);
+// `--camadas`: cada camada separada (com ducking e o mesmo ganho final) em out/<id>/camadas/, para achar ruídos de ouvido.
+if (process.argv.includes('--camadas')) {
+  const dir = resolve(outDir(id), 'camadas');
+  mkdirSync(dir, { recursive: true });
+  const g = dbToGain(norm.after - norm.before);
+  const layer = (src: Stereo | Float32Array, duck: number) => {
+    const st = stereo(N);
+    for (let i = 0; i < N; i++) {
+      const k = g * (1 - speechAt(i) * (1 - duck));
+      for (let ch = 0; ch < 2; ch++) st[ch][i] = (src instanceof Float32Array ? src[i] : src[ch][i]) * k;
+    }
+    return st;
+  };
+  writeFileSync(resolve(dir, 'voz.wav'), wav(layer(voiceOut, 1)));
+  writeFileSync(resolve(dir, 'trilha.wav'), wav(layer(mus, DUCK.mus)));
+  writeFileSync(resolve(dir, 'efeitos.wav'), wav(layer(sfx, DUCK.sfx)));
+  writeFileSync(resolve(dir, 'ambiente.wav'), wav(layer(amb, DUCK.amb)));
+  console.log(`  camadas → out/${id}/camadas/ (voz, trilha, efeitos, ambiente)`);
+}
 console.log(
   `✔ Áudio: ${cues.length} efeitos, ${loops.length} loops, ${(N / SR).toFixed(1)} s → public/generated/${id}/mix.wav\n` +
     `  loudness ${norm.before.toFixed(1)} → ${norm.after.toFixed(1)} LUFS (alvo ${target}), pico verdadeiro ${norm.truePeak.toFixed(2)} dBTP (teto ${tpCeil})`,

@@ -545,8 +545,8 @@ export function ambience(ep: Episode, tl: Timeline, samples: number, seed = 1): 
       if (i % 64 === 0) { const f = 250 + 650 * st.gust; windBp[0].set(f, 1.3); windBp[1].set(f * 1.06, 1.3); }
       const g = fw * st.gust * st.gust * 1.6;
       l += windBp[0].step(nL) * g; r += windBp[1].step(nR) * g;
-      // Capim chiando nas rajadas.
-      l += (nL - st.aL) * fw * st.gust * 0.03; r += (nR - st.aR) * fw * st.gust * 0.03;
+      // Capim nas rajadas: farfalhar na faixa média (ruído branco puro aqui virava chiado depois da normalização).
+      l += (st.aL - st.aL2) * fw * st.gust * st.gust * 0.25; r += (st.aR - st.aR2) * fw * st.gust * st.gust * 0.25;
     }
 
     // Cigarras (selva, de dia).

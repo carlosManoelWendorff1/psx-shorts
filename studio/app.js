@@ -81,17 +81,19 @@ function secoes(texto) {
 }
 
 // ---------- telas ----------
-let filtro = localStorage.getItem('filtro') ?? 'historias';
+const CATEGORIAS = [['arquivo', 'Arquivos'], ['comedia', 'Comédia'], ['serie', 'Séries'], ['laboratorio', 'Laboratório'], ['todos', 'Todos']];
+let filtro = localStorage.getItem('categoria') ?? 'arquivo';
 
 async function telaEpisodios() {
   const eps = await api('episodios');
   const render = () => {
-    const lst = eps.filter((e) => (filtro === 'todos' ? true : e.grupo === filtro));
+    const lst = eps.filter((e) => (filtro === 'todos' ? true : e.categoria === filtro));
     app.innerHTML = `
       <h1>Episódios</h1>
       <div class="tabs">
-        ${[['historias', 'Histórias'], ['laboratorio', 'Laboratório'], ['todos', 'Todos']].map(([k, n]) => `<button data-f="${k}" class="${filtro === k ? 'on' : ''}">${n} <span class="muted">${k === 'todos' ? eps.length : eps.filter((e) => e.grupo === k).length}</span></button>`).join('')}
+        ${CATEGORIAS.map(([k, n]) => `<button data-f="${k}" class="${filtro === k ? 'on' : ''}">${n} <span class="muted">${k === 'todos' ? eps.length : eps.filter((e) => e.categoria === k).length}</span></button>`).join('')}
       </div>
+      ${lst.length ? '' : '<p class="muted">Nada nesta prateleira ainda. Crie pela aba Ideias.</p>'}
       <div class="grid">
         ${lst.map((e) => `
           <a class="card ${e.publicado ? 'pub' : ''}" href="#/ep/${e.id}">
@@ -106,7 +108,7 @@ async function telaEpisodios() {
             </div>
           </a>`).join('')}
       </div>`;
-    app.querySelectorAll('[data-f]').forEach((b) => (b.onclick = () => { filtro = b.dataset.f; localStorage.setItem('filtro', filtro); render(); }));
+    app.querySelectorAll('[data-f]').forEach((b) => (b.onclick = () => { filtro = b.dataset.f; localStorage.setItem('categoria', filtro); render(); }));
   };
   render();
 }
@@ -237,8 +239,20 @@ const FORMATOS = [['versus', 'Versus (longo)'], ['comedia', 'Comédia curta (30�
 const STATUS = [['ideia', 'Ideia'], ['roteiro', 'Roteirizando'], ['episodio', 'Virou episódio'], ['descartada', 'Descartada']];
 const slug = (s) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 48);
 
+const pedido = (i) => `Faça o episódio historias/${i.episodio}/ a partir da ideia "${i.titulo}" (formato: ${FORMATOS.find((f) => f[0] === i.formato)?.[1] ?? i.formato}).${i.notas ? `
+Notas: ${i.notas}` : ''}
+O roteiro.md já tem a premissa; escreva o roteiro, monte o episodio.ts e rode o QA.`;
+
 async function telaIdeias() {
   let ideias = await api('ideias');
+  const eps = await api('episodios').catch(() => []);
+  let abrindo = null;
+  const sugestao = (i) => {
+    if (i.formato === 'comedia') return `comedia-${slug(i.titulo)}`;
+    if (i.formato === 'serie') return `serie-${slug(i.titulo)}`;
+    const n = Math.max(0, ...eps.map((e) => +(e.id.match(/^arquivo-(\d+)/)?.[1] ?? 0))) + 1;
+    return `arquivo-${String(n).padStart(3, '0')}-${slug(i.titulo)}`.slice(0, 60).replace(/-$/, '');
+  };
   const render = () => {
     app.innerHTML = `
       <h1>Ideias</h1>
@@ -258,8 +272,14 @@ async function telaIdeias() {
             ${i.notas ? `<div class="n">${esc(i.notas)}</div>` : ''}
             <div class="row">
               <select data-s="${i.id}" style="width:auto">${STATUS.map(([k, n]) => `<option value="${k}" ${i.status === k ? 'selected' : ''}>${n}</option>`).join('')}</select>
-              ${i.episodio ? `<a class="btn" href="#/ep/${i.episodio}">Abrir episódio →</a>` : `<button class="btn" data-ep="${i.id}">Virar episódio</button>`}
+              ${i.episodio ? `<a class="btn" href="#/ep/${i.episodio}">Abrir episódio →</a><button class="btn" data-pedido="${i.id}">Copiar pedido pro Claude</button>` : `<button class="btn" data-ep="${i.id}">Virar episódio</button>`}
             </div>
+            ${abrindo === i.id ? `
+              <form class="row" data-criar="${i.id}">
+                <input name="id" value="${sugestao(i)}" pattern="[a-z0-9][a-z0-9-]*" required style="flex:1;min-width:200px">
+                <button class="btn primary">Criar pasta</button>
+              </form>
+              <div class="muted" style="font-size:12px">Nome da pasta (minúsculas e hífens). Depois copie o pedido e cole na conversa com o Claude.</div>` : ''}
           </div>`).join('') || '<p class="muted">Nenhuma ideia ainda.</p>'}
       </div>`;
     $('#nova').onsubmit = async (ev) => {
@@ -274,15 +294,20 @@ async function telaIdeias() {
       ideias = ideias.map((x) => (x.id === i.id ? i : x));
       render();
     }));
-    app.querySelectorAll('[data-ep]').forEach((b) => (b.onclick = async () => {
-      const ideia = ideias.find((x) => x.id === b.dataset.ep);
-      const id = prompt('Nome da pasta do episódio (minúsculas e hífens):', `arquivo-00x-${slug(ideia.titulo)}`);
-      if (!id) return;
+    app.querySelectorAll('[data-ep]').forEach((b) => (b.onclick = () => { abrindo = abrindo === b.dataset.ep ? null : b.dataset.ep; render(); app.querySelector('[data-criar] input')?.focus(); }));
+    app.querySelectorAll('[data-criar]').forEach((f) => (f.onsubmit = async (ev) => {
+      ev.preventDefault();
+      const btn = f.querySelector('button');
+      btn.disabled = true; btn.textContent = 'Criando…';
       try {
-        const r = await api(`ideias/${ideia.id}/episodio`, { method: 'POST', body: { id } });
-        location.hash = `#/ep/${r.episodio}`;
-      } catch (err) { toast(err.message); }
+        await api(`ideias/${f.dataset.criar}/episodio`, { method: 'POST', body: { id: f.elements.id.value.trim() } });
+        ideias = await api('ideias');
+        abrindo = null;
+        render();
+        toast('Pasta criada. Agora copie o pedido pro Claude.');
+      } catch (err) { toast(err.message); btn.disabled = false; btn.textContent = 'Criar pasta'; }
     }));
+    app.querySelectorAll('[data-pedido]').forEach((b) => (b.onclick = () => copiar(pedido(ideias.find((x) => x.id === b.dataset.pedido)), b)));
   };
   render();
 }

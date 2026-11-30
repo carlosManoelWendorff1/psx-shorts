@@ -10,7 +10,7 @@ import { B, DIM } from './skeleton';
  * braço/antebraço/coxa/canela pendem para -y a partir da junta; a mão tem a palma na origem;
  * a arma tem o punho na origem e o cano em +z.
  */
-export type Role = 'skin' | 'hair' | 'beard' | 'mustache' | 'helmet' | 'bandana' | 'patch' | 'earring';
+export type Role = 'skin' | 'hair' | 'beard' | 'mustache' | 'helmet' | 'bandana' | 'patch' | 'earring' | 'shirt';
 
 export interface BodyPart {
   bone: number;
@@ -274,4 +274,50 @@ export function pirateBody(m: PsxMaterials, o: { tabard: string; trim: string },
     { bone: B.prop, geo: merge([box(0.15, 0.1, 0.03, 0, 0, 0.05)]), mat: gold },
   ];
   return { parts, face: new THREE.Vector3(0, hy, faceZ), muzzle: new THREE.Vector3(0, 0.08, 1.1) };
+}
+
+/**
+ * Civil caricato, desarmado: camiseta de manga curta (cor por pessoa, role `shirt`), bermuda ou calça jeans, tênis,
+ * cabeção com olhos, narigão; boné (`helmet`), cabelo, barba e bigode por pessoa. Sem arma: os ossos de arma ficam vazios.
+ */
+export function civilianBody(m: PsxMaterials, H = 1.5): Body {
+  const white = () => m.lambert({ color: '#ffffff' });
+  const skin = white();
+  const shirt = white();
+  const jeans = m.lambert({ map: tex.hood('#3d5578') });
+  const shoe = m.lambert({ color: '#e8e4da' });
+  const sole = m.lambert({ color: '#2a2a2a' });
+  const hy = 0.17 * H, faceZ = 0.15 * H;
+  const parts: BodyPart[] = [
+    // Braços: manga curta (camiseta) e antebraço de fora.
+    { bone: B.uArmL, geo: box(0.19, DIM.upper * 0.6, 0.21, 0, -DIM.upper * 0.3 + 0.02, 0), mat: shirt, role: 'shirt' },
+    { bone: B.uArmR, geo: box(0.19, DIM.upper * 0.6, 0.21, 0, -DIM.upper * 0.3 + 0.02, 0), mat: shirt, role: 'shirt' },
+    { bone: B.uArmL, geo: box(0.14, DIM.upper * 0.5, 0.15, 0, -DIM.upper * 0.72, 0), mat: skin, role: 'skin' },
+    { bone: B.uArmR, geo: box(0.14, DIM.upper * 0.5, 0.15, 0, -DIM.upper * 0.72, 0), mat: skin, role: 'skin' },
+    { bone: B.fArmL, geo: box(0.13, DIM.fore - 0.04, 0.14, 0, -(DIM.fore - 0.04) / 2 + 0.01, 0), mat: skin, role: 'skin' },
+    { bone: B.fArmR, geo: box(0.13, DIM.fore - 0.04, 0.14, 0, -(DIM.fore - 0.04) / 2 + 0.01, 0), mat: skin, role: 'skin' },
+    { bone: B.handL, geo: handGeo(-1), mat: skin, role: 'skin' },
+    { bone: B.handR, geo: handGeo(1), mat: skin, role: 'skin' },
+    { bone: B.thighL, geo: box(0.26, DIM.thigh + 0.06, 0.3, 0, -DIM.thigh / 2 + 0.01, 0), mat: jeans },
+    { bone: B.thighR, geo: box(0.26, DIM.thigh + 0.06, 0.3, 0, -DIM.thigh / 2 + 0.01, 0), mat: jeans },
+    { bone: B.shinL, geo: box(0.22, DIM.shin - 0.1, 0.24, 0, -(DIM.shin - 0.1) / 2, 0), mat: jeans },
+    { bone: B.shinR, geo: box(0.22, DIM.shin - 0.1, 0.24, 0, -(DIM.shin - 0.1) / 2, 0), mat: jeans },
+    { bone: B.shinL, geo: merge([box(0.26, 0.14, 0.36, 0, -DIM.shin + 0.09, 0.05)]), mat: shoe },
+    { bone: B.shinR, geo: merge([box(0.26, 0.14, 0.36, 0, -DIM.shin + 0.09, 0.05)]), mat: shoe },
+    { bone: B.shinL, geo: box(0.27, 0.04, 0.38, 0, -DIM.shin + 0.02, 0.05), mat: sole },
+    { bone: B.shinR, geo: box(0.27, 0.04, 0.38, 0, -DIM.shin + 0.02, 0.05), mat: sole },
+    { bone: B.pelvis, geo: box(0.58, 0.28, 0.36, 0, -0.04, 0), mat: jeans },
+    { bone: B.torso, geo: box(0.62, 0.82, 0.38, 0, 0.42, 0), mat: shirt, role: 'shirt' },
+    { bone: B.torso, geo: box(0.64, 0.06, 0.4, 0, 0.04, 0), mat: m.lambert({ color: '#3a2a1c' }) }, // cinto
+    // Cabeça
+    { bone: B.head, geo: merge([box(0.34 * H, 0.32 * H, 0.32 * H, 0, hy, 0.01), box(0.09 * H, 0.12 * H, 0.1 * H, 0, hy - 0.02 * H, faceZ + 0.04 * H), box(0.2, 0.12, 0.2, 0, -0.01, 0), box(0.05 * H, 0.09 * H, 0.06 * H, -0.18 * H, hy, 0), box(0.05 * H, 0.09 * H, 0.06 * H, 0.18 * H, hy, 0)]), mat: skin, role: 'skin' },
+    { bone: B.head, geo: box(0.14 * H, 0.03 * H, 0.03, 0, hy - 0.1 * H, faceZ + 0.012), mat: m.basic({ color: '#3a1e14' }) }, // boca
+    { bone: B.head, geo: box(0.36 * H, 0.1 * H, 0.35 * H, 0, hy + 0.17 * H, -0.01), mat: white(), role: 'hair' },
+    // Boné: copa + aba para a frente.
+    { bone: B.head, geo: merge([box(0.37 * H, 0.13 * H, 0.36 * H, 0, hy + 0.21 * H, -0.01), box(0.3 * H, 0.03 * H, 0.2 * H, 0, hy + 0.15 * H, 0.24 * H)]), mat: white(), role: 'helmet' },
+    { bone: B.head, geo: box(0.34 * H, 0.18 * H, 0.1 * H, 0, hy - 0.15 * H, faceZ - 0.02 * H), mat: white(), role: 'beard' },
+    { bone: B.head, geo: box(0.3 * H, 0.05 * H, 0.06 * H, 0, hy - 0.07 * H, faceZ + 0.04 * H), mat: white(), role: 'mustache' },
+    ...eyeParts(m, H, hy + 0.05 * H, faceZ + 0.01, 0.08, 0.09),
+  ];
+  return { parts, face: new THREE.Vector3(0, hy, faceZ), muzzle: new THREE.Vector3(0, 0, 0.3) };
 }

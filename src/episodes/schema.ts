@@ -77,7 +77,7 @@ export const CamKey = z
   .refine((k) => k.pos || k.orbit || k.frame || k.over, { message: 'câmera precisa de `pos`, `orbit`, `frame` ou `over`' });
 export type CamKey = z.infer<typeof CamKey>;
 
-export const SoundName = z.enum(['portal', 'explosion', 'horn', 'whoosh', 'impact', 'radio', 'riser', 'boom', 'cannonBoom', 'bigExplosion']);
+export const SoundName = z.enum(['portal', 'explosion', 'horn', 'whoosh', 'impact', 'radio', 'riser', 'boom', 'cannonBoom', 'bigExplosion', 'roar', 'punch']);
 export type SoundName = z.infer<typeof SoundName>;
 
 export const Mood = z.enum(['calm', 'tense', 'urgent', 'whisper', 'epic']);
@@ -302,8 +302,11 @@ export type Person = z.infer<typeof Person>;
 export const ArmyDef = z.object({
   id: z.string(),
   kind: z.literal('army'),
-  /** Tipo de soldado: infantaria/cavalaria/arqueiros medievais (rígidos), conquistador português e pirata (articulados). */
-  unit: z.enum(['infantry', 'cavalry', 'archers', 'conquistador', 'pirate']).default('infantry'),
+  /**
+   * Tipo de soldado: infantaria/cavalaria/arqueiros medievais (rígidos), conquistador português e pirata (articulados),
+   * e `civil`: homem comum desarmado (camiseta colorida, jeans, tênis, boné às vezes), articulado.
+   */
+  unit: z.enum(['infantry', 'cavalry', 'archers', 'conquistador', 'pirate', 'civil']).default('infantry'),
   /** Colunas da formação (ignorado com `spots`). */
   cols: z.number().int().positive(),
   /** Fileiras da formação (ignorado com `spots`). */
@@ -538,7 +541,23 @@ export const BoatDef = z.object({
 });
 export type BoatDef = z.infer<typeof BoatDef>;
 
-export const EntityDef = z.discriminatedUnion('kind', [ArmyDef, SquadDef, VehicleDef, PortalDef, ImpactsDef, TacticsDef, TownDef, CircleDef, CrowdDef, ShipDef, PalisadeDef, FaunaDef, TrapsDef, CampfireDef, CampDef, FortDef, BoatDef]);
+/** Urso caricato (ver engine/entities/Bear.ts): poses idle, walk, run, roar, swipe, sit. */
+export const BearDef = z.object({
+  id: z.string(),
+  kind: z.literal('bear'),
+  pos: Vec3,
+  /** Para onde olha no começo (graus; 0 = +z, 90 = +x). */
+  facing: z.number().default(0),
+  /** Tamanho (1 = urso-pardo adulto, ~1 m no ombro). */
+  scale: z.number().default(1),
+  /** Cor do pelo (pardo; '#1c1a18' = urso-negro; '#e8e2d2' = polar). */
+  color: z.string().default('#5b3b23'),
+  /** Cor do focinho e da barriga. */
+  muzzle: z.string().default('#a07850'),
+});
+export type BearDef = z.infer<typeof BearDef>;
+
+export const EntityDef = z.discriminatedUnion('kind', [BearDef, ArmyDef, SquadDef, VehicleDef, PortalDef, ImpactsDef, TacticsDef, TownDef, CircleDef, CrowdDef, ShipDef, PalisadeDef, FaunaDef, TrapsDef, CampfireDef, CampDef, FortDef, BoatDef]);
 export type EntityDef = z.infer<typeof EntityDef>;
 
 export const Hud = z

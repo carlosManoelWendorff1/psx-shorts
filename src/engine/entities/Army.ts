@@ -8,7 +8,7 @@ import { archerParts, arrowGeo, bannerPart, box, cavalryParts, cyl, knightParts,
 import { rollTraits, type Traits } from '../traits';
 import { personMatrix, solveMix, terrainTilt } from '../anim/animator';
 import { seatOf } from '../ride';
-import { conquistadorBody, pirateBody, type Role } from '../anim/bodies';
+import { civilianBody, conquistadorBody, pirateBody, type Role } from '../anim/bodies';
 import { ARQUEBUS, DEATHS } from '../anim/poses';
 import { B, newSolved, type Solved } from '../anim/skeleton';
 import { hash1, hashString, Rng } from '../rng';
@@ -23,6 +23,10 @@ interface Soldier {
   traits: Traits;
   /** Morte por tiro (agenda de combate): variante, lado e direção da bala (horizontal, unitária). */
   shot?: { death: DeathName; side: 1 | -1; dx: number; dz: number };
+  /** Arremessado (`fling`): instante, ponto de partida, velocidade e duração do voo; cai em (landX, landZ). */
+  fling?: { t: number; x: number; z: number; vx: number; vy: number; vz: number; T: number; spin: number };
+  landX?: number;
+  landZ?: number;
 }
 
 /** Argumentos do último `updateRigged` de cada soldado (o `lateUpdate` refaz a pose com a mira). */
@@ -37,7 +41,13 @@ interface RigArgs {
   marching: boolean;
   off: number;
   torch: boolean;
+  /** Arremessado: giro em torno do quadril (radianos). */
+  spin?: number;
 }
+
+/** Cores de camiseta dos civis. */
+const SHIRTS = ['#c23b2e', '#2e5f9e', '#e0b23a', '#3d8b4f', '#e8e4da', '#7a3d8f', '#e07a2e', '#2a2a2e', '#d65a8a', '#4fa3b8'];
+const G = 9.8;
 
 const STEP = 1 / 60;
 /** Quanto tempo a flecha fica cravada no chão depois de cair. */
@@ -58,6 +68,8 @@ export class Army implements Entity {
   private readonly volleys: Event[];
   private readonly light = new THREE.PointLight('#ff8a3a', 0, 45, 1.2);
   private readonly offset: Float32Array;
+  /** Deslocamento por soldado (só quando algum beat usa `stopAt`: cada um para num lugar). */
+  private offs?: Float32Array[];
   private readonly actionCache = new Map<number, ArmyAction>();
   private readonly spacing: number;
   private readonly cavalry: boolean;
@@ -75,6 +87,7 @@ export class Army implements Entity {
   private rigged = false;
   private partBone: number[] = [];
   private skinParts: number[] = [];
+  private shirtParts: number[] = [];
   private headM: THREE.Matrix4[] = [];
   private weaponM: THREE.Matrix4[] = [];
   private torsoM: THREE.Matrix4[] = [];
@@ -136,15 +149,16 @@ export class Army implements Entity {
         });
 
     let parts: Part[];
-    this.rigged = def.unit === 'conquistador' || def.unit === 'pirate';
+    this.rigged = def.unit === 'conquistador' || def.unit === 'pirate' || def.unit === 'civil';
     if (this.rigged) {
-      // Português articulado: uma InstancedMesh por parte, cada uma presa a um osso.
-      const body = def.unit === 'pirate' ? pirateBody(ctx.mats, def, def.look.head) : conquistadorBody(ctx.mats, def, def.look.head);
+      // Articulado: uma InstancedMesh por parte, cada uma presa a um osso.
+      const body = def.unit === 'pirate' ? pirateBody(ctx.mats, def, def.look.head) : def.unit === 'civil' ? civilianBody(ctx.mats, def.look.head) : conquistadorBody(ctx.mats, def, def.look.head);
       parts = body.parts.map((p) => ({ geo: p.geo, mat: p.mat }));
       this.partBone = body.parts.map((p) => p.bone);
       const idx = (r: Role) => { const i = body.parts.findIndex((p) => p.role === r); return i < 0 ? undefined : i; };
       this.roles = { skin: idx('skin')!, helmet: idx('helmet'), hair: idx('hair'), beard: idx('beard'), mustache: idx('mustache'), bandana: idx('bandana'), patch: idx('patch'), earring: idx('earring') };
       this.skinParts = body.parts.flatMap((p, i) => (p.role === 'skin' ? [i] : []));
+      this.shirtParts = body.parts.flatMap((p, i) => (p.role === 'shirt' ? [i] : []));
       this.headLocal = body.face;
       this.weaponLocal = body.muzzle.clone().multiplyScalar(0.4);
       this.muzzleLocal = body.muzzle.clone();
@@ -164,6 +178,11 @@ export class Army implements Entity {
         const t = sd.traits;
         for (const k of this.skinParts.length ? this.skinParts : [r.skin]) this.parts[k].setColorAt(i, col.set(t.skin));
         for (const k of [r.hair, r.beard, r.mustache]) if (k !== undefined) this.parts[k].setColorAt(i, col.set(t.hair));
+        if (this.shirtParts.length) {
+          // Civis: camiseta e boné de cores variadas.
+          for (const k of this.shirtParts) this.parts[k].setColorAt(i, col.set(SHIRTS[Math.floor(hash1(i * 5.7 + 2) * SHIRTS.length)]));
+          if (r.helmet !== undefined) this.parts[r.helmet].setColorAt(i, col.set(SHIRTS[Math.floor(hash1(i * 3.1 + 9) * SHIRTS.length)]));
+        }
         if (r.helmet !== undefined) this.partMask[r.helmet][i] = t.helmet ? 1 : 0;
         if (r.hair !== undefined) this.partMask[r.hair][i] = t.helmet && r.bandana === undefined ? 0 : 1;
         if (r.beard !== undefined) this.partMask[r.beard][i] = t.beard ? 1 : 0;
@@ -222,6 +241,25 @@ export class Army implements Entity {
       this.offset[i] = z;
       z += this.action(i * STEP).speed * STEP;
     }
+    if (ctx.tl.beats.some((b) => ArmyAction.parse(b.actions[def.id] ?? {}).stopAt !== undefined)) {
+      // Cada soldado anda até a linha `stopAt` (mais uma folga só dele) e para ali: a multidão se amontoa.
+      this.offs = this.soldiers.map((sd, k) => {
+        const o = new Float32Array(steps);
+        let d = 0;
+        const gap = 0.6 + hash1(k * 2.3 + 5) * 3.2;
+        for (let i = 0; i < steps; i++) {
+          o[i] = d;
+          const a = this.action(i * STEP);
+          let nz = sd.z0 + d + a.speed * STEP;
+          if (a.stopAt !== undefined) {
+            if (a.speed < 0) nz = Math.max(nz, Math.min(sd.z0 + d, a.stopAt + gap));
+            else if (a.speed > 0) nz = Math.min(nz, Math.max(sd.z0 + d, a.stopAt - gap));
+          }
+          d = nz - sd.z0;
+        }
+        return o;
+      });
+    }
 
     // Quem cai e quando: sempre entre os da frente, de forma determinística.
     // Frente = lado para onde o exército olha (+z normalmente; -z se yaw ≈ π).
@@ -259,6 +297,7 @@ export class Army implements Entity {
         if (Math.hypot(o.x - v.x, o.z0 - v.z0) < 10) this.startles[j].push(react);
       });
     }
+    this.planFlings(steps, rng);
     for (const l of this.startles) l.sort((a, b) => a - b);
     // As mortes antigas (killsPerSec / kill) escolhem entre os que não foram baleados.
     for (let k = order.length - 1; k >= 0; k--) if (shotDead.has(order[k])) order.splice(k, 1);
@@ -308,6 +347,56 @@ export class Army implements Entity {
     return a;
   }
 
+  private readonly spinM = new THREE.Matrix4();
+  private readonly spinR = new THREE.Matrix4();
+  private readonly spinB = new THREE.Matrix4();
+
+  /** Deslocamento do soldado i no instante t (por soldado com `stopAt`; senão o do exército). */
+  private offOf(i: number, t: number): number {
+    const o = this.offs?.[i];
+    if (!o) return this.offsetAt(t);
+    const f = Math.max(0, t / STEP);
+    const k = Math.min(o.length - 2, Math.floor(f));
+    return o[k] + (o[k + 1] - o[k]) * (f - k);
+  }
+
+  /**
+   * Arremessos (`fling`): a cada passo junta `rate × dt`; quando completa um, o vivo mais perto de `from`
+   * (dentro do alcance) sai voando para longe dele, gira e cai de costas onde a parábola tocar o chão.
+   */
+  private planFlings(steps: number, rng: Rng): void {
+    let acc = 0;
+    for (let k = 0; k < steps; k++) {
+      const t = k * STEP;
+      const fl = this.action(t).fling;
+      if (!fl) { acc = 0; continue; }
+      acc = Math.min(1.5, acc + fl.rate * STEP);
+      while (acc >= 1) {
+        let best = -1, bd = fl.reach;
+        this.soldiers.forEach((sd, i) => {
+          if (sd.dieAt <= t || sd.fling) return;
+          const d = Math.hypot(sd.x - fl.from[0], sd.z0 + this.offOf(i, t) - fl.from[1]);
+          if (d < bd) { bd = d; best = i; }
+        });
+        if (best < 0) break;
+        acc -= 1;
+        const sd = this.soldiers[best];
+        const z = sd.z0 + this.offOf(best, t);
+        const ang = Math.atan2(sd.x - fl.from[0], z - fl.from[1]) + rng.range(-0.7, 0.7);
+        const h = rng.range(6, 10) * fl.power, vy = rng.range(6, 9.5) * fl.power;
+        const T = (2 * vy) / G;
+        sd.fling = { t, x: sd.x, z, vx: Math.sin(ang) * h, vy, vz: Math.cos(ang) * h, T, spin: rng.range(5, 9) * (rng.next() < 0.5 ? -1 : 1) };
+        sd.dieAt = t + T;
+        sd.landX = sd.x + sd.fling.vx * T;
+        sd.landZ = z + sd.fling.vz * T;
+        // Quem está perto leva um susto.
+        this.soldiers.forEach((o, j) => {
+          if (j !== best && Math.hypot(o.x - sd.x, o.z0 + this.offOf(j, t) - z) < 6) this.startles[j]?.push(t + 0.2 + hash1(j + t) * 0.3);
+        });
+      }
+    }
+  }
+
   private offsetAt(t: number): number {
     const f = Math.max(0, t / STEP);
     const i = Math.min(this.offset.length - 2, Math.floor(f));
@@ -328,12 +417,14 @@ export class Army implements Entity {
     for (let i = 0; i < N; i++) {
       const s = this.soldiers[i];
       const dead = t >= s.dieAt;
-      if (!dead) alive++;
+      if (!dead && !(s.fling && t >= s.fling.t)) alive++;
       const fall = dead ? Math.min(1, (t - s.dieAt) * 3.5) : 0;
-      const z = s.z0 + (dead ? this.offsetAt(s.dieAt) : off);
+      const myOff = this.offs ? this.offOf(i, t) : off;
+      const z = dead && s.landZ !== undefined ? s.landZ : s.z0 + (dead ? this.offOf(i, s.dieAt) : myOff);
       const y = this.groundY(s.x, z);
       const ph = t * gait + s.phase;
-      const moving = marching && !dead;
+      const walking = this.offs ? Math.abs(this.offOf(i, t + 0.05) - myOff) > 0.02 : marching;
+      const moving = walking && !dead;
       const bob = moving ? Math.abs(Math.sin(ph)) * (this.cavalry ? 0.3 : 0.14) : Math.sin(t * 1.3 + s.phase) * 0.015;
       // Vira de costas quando anda no sentido oposto ao que está olhando.
       const facingSign = Math.cos(this.def.yaw) >= 0 ? 1 : -1;
@@ -349,7 +440,19 @@ export class Army implements Entity {
       const sc = hidden ? 0 : 1;
       const tr = s.traits;
       if (this.rigged) {
-        const args: RigArgs = { z, y, yaw: s.yaw + turned + this.def.yaw, hidden, dead, marching, off, torch: torchesOn && this.torchSet.has(i) };
+        const args: RigArgs = { z, y, yaw: s.yaw + turned + this.def.yaw, hidden, dead, marching: walking, off: myOff, torch: torchesOn && this.torchSet.has(i) };
+        if (dead && s.landX !== undefined) args.x = s.landX;
+        const fl = s.fling;
+        if (fl && t >= fl.t && !dead) {
+          // No ar: parábola girando, encolhido de susto.
+          const u = t - fl.t;
+          args.x = fl.x + fl.vx * u;
+          args.z = fl.z + fl.vz * u;
+          args.y = this.groundY(fl.x, fl.z) + fl.vy * u - 0.5 * G * u * u;
+          args.marching = false;
+          args.spin = fl.spin * u;
+          args.yaw = Math.atan2(-fl.vx, -fl.vz);
+        }
         if (a.ride && !dead) {
           // Embarcado: senta no assento i, olhando para a proa (remador), e acompanha o bote.
           const seat = seatOf(f, a.ride, i);
@@ -433,7 +536,7 @@ export class Army implements Entity {
       // Morte variada (de costas, de joelhos, de lado), saindo da pose em que estava.
       tau = t - s.dieAt;
       const was = this.beatPose[this.ctx.tl.at(s.dieAt).beat.index];
-      const name = s.shot?.death ?? DEATHS[Math.floor(hash1(i * 4.3 + 1) * 3) % 3];
+      const name = s.shot?.death ?? (s.fling ? 'deathBack' : DEATHS[Math.floor(hash1(i * 4.3 + 1) * 3) % 3]);
       mix = { from: was.pose, to: name, k: Math.min(1, tau / (s.shot ? 0.1 : 0.2)), tauFrom: s.dieAt - was.start };
       if (s.shot) {
         side = s.shot.side;
@@ -446,8 +549,13 @@ export class Army implements Entity {
       tau = Math.max(0, t - bp.start - stagger);
       const k = Math.min(1, (t - bp.start) / 0.6);
       mix = { from: bp.prev, to: bp.pose, k: bp.prev === bp.pose ? 1 : k, tauFrom: Math.max(0, t - bp.prevStart - stagger) };
+      if (s.fling && t >= s.fling.t) {
+        // No ar: encolhido de susto.
+        tau = t - s.fling.t;
+        mix = { from: bp.pose, to: 'startled', k: Math.min(1, tau / 0.1), tauFrom: tau };
+      }
       // Susto (alguém caiu perto, ou levou um tiro de raspão): encolhe, vira e ergue a arma; depois volta.
-      const st = this.startles[i];
+      const st = s.fling && t >= s.fling.t ? undefined : this.startles[i];
       // Quem está atacando de sabre não para para se assustar.
       if (st?.length && bp.pose !== 'sabre') {
         let s0 = -Infinity;
@@ -469,7 +577,7 @@ export class Army implements Entity {
         }
       }
     }
-    const dist = Math.abs(dead ? this.offsetAt(s.dieAt) : off);
+    const dist = Math.abs(dead ? this.offOf(i, s.dieAt) : off);
     const sv = solveMix(
       mix,
       { t, ph: s.phase, dist, moving: marching && !dead, tau, w: ARQUEBUS, H: tr.head, side, recoil, aimYaw: aim?.yaw, aimPitch: aim?.pitch },
@@ -486,7 +594,13 @@ export class Army implements Entity {
       this.tilt[0] = tl[0]; this.tilt[1] = tl[1];
     } else { this.tilt[0] = 0; this.tilt[1] = 0; }
     this.v.set(x, x === rideX && z === args.z ? y : this.groundY(x, z), z);
+    if (args.spin !== undefined) this.v.y = y;
     personMatrix(this.rootM[i], this.v, yaw, this.tilt, sv.lie, this.s.set(tr.build, tr.height, tr.build));
+    if (args.spin) {
+      // Cambalhota no ar: gira em torno do quadril.
+      this.spinM.makeTranslation(0, 1, 0).multiply(this.spinR.makeRotationX(-args.spin)).multiply(this.spinB.makeTranslation(0, -1, 0));
+      this.rootM[i].multiply(this.spinM);
+    }
     const W = this.rootM[i];
     this.headM[i].multiplyMatrices(W, sv.bones[B.head]);
     this.weaponM[i].multiplyMatrices(W, sv.bones[B.weapon]);

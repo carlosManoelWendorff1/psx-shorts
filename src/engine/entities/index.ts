@@ -1,5 +1,6 @@
 import type { EntityDef } from '../../episodes/schema';
 import { Army } from './Army';
+import { Bear } from './Bear';
 import { Circle } from './Circle';
 import { Crowd } from './Crowd';
 import { Town } from './Town';
@@ -20,6 +21,8 @@ import { Vehicle } from './Vehicle';
 /** Registro de tipos de entidade. Para criar um tipo novo: schema em episodes/schema.ts + ordens em actions.ts + classe aqui. */
 export function createEntity(def: EntityDef, ctx: BuildCtx): Entity {
   switch (def.kind) {
+    case 'bear':
+      return new Bear(def, ctx);
     case 'army':
       return new Army(def, ctx);
     case 'squad':

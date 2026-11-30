@@ -239,7 +239,40 @@ export function voiceChain(b: Buf): Buf {
   return reverb(b);
 }
 
-export const SOUNDS = { portal, explosion, horn, whoosh, impact, radio, riser, boom, cannonBoom, bigExplosion } as const;
+/** Rugido de urso (ou bicho grande): ruído grave com tremor da garganta, sobe e desce em ~2 s. */
+export function roar(seed: number): Buf {
+  const rng = new Rng(seed + 3131);
+  const len = 2.4;
+  const b = buf(len);
+  let lp = 0, lp2 = 0;
+  const f0 = 70 + rng.range(-8, 8);
+  for (let i = 0; i < b.length; i++) {
+    const t = i / SR;
+    const p = t / len;
+    const env = Math.min(1, t / 0.18) * Math.pow(1 - p, 1.3);
+    const n = rng.next() * 2 - 1;
+    lp += 0.09 * (n - lp);
+    lp2 += 0.02 * (n - lp2);
+    const trem = 0.6 + 0.4 * Math.sin(TAU * 27 * t + Math.sin(TAU * 3 * t) * 2);
+    const growl = Math.sin(TAU * f0 * (1 + 0.25 * Math.sin(Math.PI * p)) * t) * 0.6;
+    b[i] = (lp * 3.2 + lp2 * 5 + growl * Math.abs(lp) * 6) * trem * env;
+  }
+  return lowpass(b, 1400);
+}
+
+/** Pancada de desenho animado (patada, soco): baque grave curto com estalo. */
+export function punch(seed: number): Buf {
+  const rng = new Rng(seed + 919);
+  const b = buf(0.5);
+  for (let i = 0; i < b.length; i++) {
+    const t = i / SR;
+    const n = rng.next() * 2 - 1;
+    b[i] = Math.sin(TAU * (140 * Math.exp(-t * 12) + 45) * t) * Math.exp(-t * 11) * 1.3 + n * Math.exp(-t * 55) * 0.8;
+  }
+  return lowpass(b, 3000);
+}
+
+export const SOUNDS = { portal, explosion, horn, whoosh, impact, radio, riser, boom, cannonBoom, bigExplosion, roar, punch } as const;
 
 /** Sons de foley (cues automáticas), por nome. */
 export const FOLEY_SOUNDS = {

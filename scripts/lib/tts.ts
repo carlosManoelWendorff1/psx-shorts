@@ -138,7 +138,8 @@ export function applyVoiceFx(ffmpegBin: string, file: string, fx?: { pitch: numb
     // Corta o silêncio no começo e no fim da fala (o TTS deixa sobras que arrastam o ritmo).
     trim, 'areverse', trim, 'areverse',
     // Tom (sem mudar a duração) e velocidade (sem mudar o tom) num passo só.
-    `asetrate=48000*${ratio.toFixed(5)}`, 'aresample=48000', `atempo=${(tempo / ratio).toFixed(5)}`,
+    // Primeiro em 48 kHz: o asetrate parte dessa taxa (o TTS local sai a 24 kHz; sem isso a fala dobrava de velocidade).
+    'aresample=48000', `asetrate=48000*${ratio.toFixed(5)}`, 'aresample=48000', `atempo=${(tempo / ratio).toFixed(5)}`,
     fx.warmth ? `bass=g=${fx.warmth}:f=140:w=0.8` : '',
     fx.warmth ? `equalizer=f=3200:t=q:w=1.2:g=${(-fx.warmth / 3).toFixed(1)}` : '', // tira um pouco do chiado
   ].filter(Boolean);

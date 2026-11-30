@@ -24,10 +24,14 @@ const ID = /^[a-z0-9-]+$/;
 // ---------- episódios ----------
 
 type Grupo = 'historias' | 'laboratorio';
+/** Prateleira do estúdio. Vem do estado.json; sem ele, deduzida do id. */
+type Categoria = 'arquivo' | 'comedia' | 'serie' | 'laboratorio';
+const CATEGORIA_DO_FORMATO: Record<string, Categoria> = { versus: 'arquivo', comedia: 'comedia', serie: 'serie' };
 interface Etapa { ok: boolean; info?: string }
 interface Resumo {
   id: string;
   grupo: Grupo;
+  categoria: Categoria;
   titulo: string;
   duracao?: number;
   publicado: boolean;
@@ -48,7 +52,7 @@ function pasta(id: string): { dir: string; grupo: Grupo } | null {
   return null;
 }
 
-function estado(dir: string): { publicado?: boolean; publicadoEm?: string } {
+function estado(dir: string): { publicado?: boolean; publicadoEm?: string; categoria?: Categoria } {
   try {
     return JSON.parse(read(resolve(dir, 'estado.json')) || '{}');
   } catch {
@@ -90,7 +94,9 @@ function resumo(id: string): Resumo | null {
     textos: { ok: read(resolve(p.dir, 'publicacao.md')).replace(/^#.*$/gm, '').trim().length > 40 },
   };
   const atualizado = Math.max(mtime(resolve(p.dir, 'episodio.ts')), mtime(video), mtime(resolve(p.dir, 'roteiro.md')));
-  return { id, grupo: p.grupo, titulo, duracao: qa?.duration, publicado: !!st.publicado, publicadoEm: st.publicadoEm, etapas, atualizado };
+  const categoria: Categoria =
+    p.grupo === 'laboratorio' ? 'laboratorio' : st.categoria ?? (id.startsWith('portal') ? 'serie' : id.startsWith('comedia') ? 'comedia' : 'arquivo');
+  return { id, grupo: p.grupo, categoria, titulo, duracao: qa?.duration, publicado: !!st.publicado, publicadoEm: st.publicadoEm, etapas, atualizado };
 }
 
 function lista(): Resumo[] {
@@ -226,7 +232,7 @@ const server = createServer(async (req, res) => {
         const p = pasta(a);
         if (!p) return json(res, { erro: 'episódio não existe' }, 404);
         const { publicado } = await corpo<{ publicado: boolean }>(req);
-        writeFileSync(resolve(p.dir, 'estado.json'), JSON.stringify({ publicado, publicadoEm: publicado ? new Date().toISOString().slice(0, 10) : undefined }, null, 2) + '\n');
+        writeFileSync(resolve(p.dir, 'estado.json'), JSON.stringify({ ...estado(p.dir), publicado, publicadoEm: publicado ? new Date().toISOString().slice(0, 10) : undefined }, null, 2) + '\n');
         return json(res, resumo(a));
       }
       if (what === 'episodio' && a && b === 'publicacao' && req.method === 'PUT') {
@@ -256,7 +262,7 @@ const server = createServer(async (req, res) => {
         return;
       }
       if (what === 'ideias' && req.method === 'GET') return json(res, lerIdeias());
-      if (what === 'ideias' && req.method === 'POST') {
+      if (what === 'ideias' && !a && req.method === 'POST') {
         const nova = await corpo<Partial<Ideia>>(req);
         const l = lerIdeias();
         const ideia: Ideia = { id: `i${Date.now().toString(36)}`, titulo: String(nova.titulo ?? '').slice(0, 200), formato: nova.formato ?? 'versus', notas: String(nova.notas ?? ''), status: 'ideia', criada: new Date().toISOString().slice(0, 10) };
@@ -285,6 +291,7 @@ const server = createServer(async (req, res) => {
         if (r !== 0) return json(res, { erro: 'não consegui criar a pasta' }, 500);
         const rot = resolve(ROOT, 'historias', id, 'roteiro.md');
         writeFileSync(rot, read(rot).replace('## Premissa\n', `## Premissa\n${ideia.titulo}\n\n${ideia.notas}\n`).replace(/^# .*$/m, `# ${ideia.titulo}`));
+        writeFileSync(resolve(ROOT, 'historias', id, 'estado.json'), JSON.stringify({ categoria: CATEGORIA_DO_FORMATO[ideia.formato] ?? 'arquivo' }, null, 2) + '\n');
         Object.assign(ideia, { status: 'episodio', episodio: id });
         salvarIdeias(l);
         return json(res, { ok: true, episodio: id });

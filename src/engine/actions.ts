@@ -47,6 +47,24 @@ export const ArmyAction = z.object({
   kill: z.number().int().optional(),
   /** Força tochas acesas/apagadas. Padrão: acesas à noite. */
   torches: z.boolean().optional(),
+  /**
+   * Linha em z que ninguém atravessa andando: quem chega para e se amontoa atrás dela, cada um a uma distância
+   * diferente (ex.: a multidão para na frente do urso). Vale para o sentido da marcha neste beat.
+   */
+  stopAt: z.number().optional(),
+  /**
+   * Arremesso: algo forte em `from` [x, z] (a patada do urso) joga longe, `rate` por segundo, o vivo mais perto
+   * dentro de `reach` metros. Voam girando, caem de costas e ficam no chão (nocaute, sem sangue).
+   */
+  fling: z
+    .object({
+      from: z.tuple([z.number(), z.number()]),
+      rate: z.number().default(3),
+      reach: z.number().default(4),
+      /** Multiplica a velocidade do voo. */
+      power: z.number().default(1),
+    })
+    .optional(),
   /** Esconde o exército inteiro neste beat (ex.: ainda não desembarcou). */
   hidden: z.boolean().default(false),
   /**
@@ -74,6 +92,17 @@ export const ArmyAction = z.object({
     .optional(),
 });
 export type ArmyAction = z.infer<typeof ArmyAction>;
+
+export const BearAction = z.object({
+  /** idle (respira), walk, run, roar (de pé, rugindo), swipe (patadas em ciclo), sit (sentado). Sem isso: walk/run se anda, idle parado. */
+  pose: z.enum(['idle', 'walk', 'run', 'roar', 'swipe', 'sit']).optional(),
+  /** Deslocamento [dx, dz] em metros durante o beat. Acumula entre beats. */
+  move: z.tuple([z.number(), z.number()]).optional(),
+  /** Para onde olha (graus; 0 = +z, 90 = +x). Sem isso: direção do movimento, ou a anterior. */
+  face: z.number().optional(),
+  hidden: z.boolean().default(false),
+});
+export type BearAction = z.infer<typeof BearAction>;
 
 export const SquadAction = z.object({
   /** Embarcados: o membro i vai no assento i do bote (`ride: 'preto'`), olhando para a proa. */
