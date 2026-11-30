@@ -17,7 +17,7 @@ export interface ResolvedVoice {
   /** Local: áudio de referência. */
   ref?: string;
   /** Pós-processamento (tom e graves). */
-  fx?: { pitch: number; warmth: number };
+  fx?: { pitch: number; warmth: number; tempo: number };
 }
 
 /**
@@ -128,16 +128,21 @@ export function localTTS(root: string, jobs: LocalJob[]): void {
  * Pós-processa uma fala com ffmpeg: abaixa/sobe o tom sem mudar a duração (resample + atempo)
  * e reforça os graves. Retorna o caminho do arquivo tratado (ou o original, sem fx).
  */
-export function applyVoiceFx(ffmpegBin: string, file: string, fx?: { pitch: number; warmth: number }): string {
-  if (!fx || (!fx.pitch && !fx.warmth)) return file;
+export function applyVoiceFx(ffmpegBin: string, file: string, fx?: { pitch: number; warmth: number; tempo?: number }): string {
+  if (!fx) return file;
   const out = file.replace(/\.(wav|mp3)$/, '.fx.wav');
   const ratio = Math.pow(2, fx.pitch / 12);
+  const tempo = fx.tempo ?? 1;
+  const trim = 'silenceremove=start_periods=1:start_threshold=-45dB';
   const filters = [
-    `asetrate=48000*${ratio.toFixed(5)}`, 'aresample=48000', `atempo=${(1 / ratio).toFixed(5)}`,
+    // Corta o silêncio no começo e no fim da fala (o TTS deixa sobras que arrastam o ritmo).
+    trim, 'areverse', trim, 'areverse',
+    // Tom (sem mudar a duração) e velocidade (sem mudar o tom) num passo só.
+    `asetrate=48000*${ratio.toFixed(5)}`, 'aresample=48000', `atempo=${(tempo / ratio).toFixed(5)}`,
     fx.warmth ? `bass=g=${fx.warmth}:f=140:w=0.8` : '',
     fx.warmth ? `equalizer=f=3200:t=q:w=1.2:g=${(-fx.warmth / 3).toFixed(1)}` : '', // tira um pouco do chiado
   ].filter(Boolean);
-  const r = spawnSync(ffmpegBin, ['-y', '-loglevel', 'error', '-i', file, '-ar', '48000', '-af', filters.join(','), out]);
+  const r = spawnSync(ffmpegBin, ['-nostdin', '-y', '-loglevel', 'error', '-i', file, '-ar', '48000', '-af', filters.join(','), out]);
   if (r.status !== 0) throw new Error(`ffmpeg falhou no fx de ${file}`);
   return out;
 }

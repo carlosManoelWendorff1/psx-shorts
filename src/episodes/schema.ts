@@ -5,6 +5,9 @@ import { z } from 'zod';
  * mundo, entidades, HUD, áudio e a sequência de "beats" (cenas). O motor só lê esses dados.
  */
 
+/** Tratamento da voz depois do TTS (ver `audio.fx`). */
+export const VoiceFx = z.object({ pitch: z.number().default(0), warmth: z.number().default(0), tempo: z.number().default(1) });
+
 export const Vec3 = z.tuple([z.number(), z.number(), z.number()]);
 export type Vec3 = z.infer<typeof Vec3>;
 export const Vec2 = z.tuple([z.number(), z.number()]);
@@ -97,8 +100,8 @@ export const VoiceSpec = z.object({
   ref: z.string().optional(),
   /** Local: quanta emoção (0.25 = contida, 0.5 = normal, 1 = exagerada). Se ausente, vem do `mood`. */
   exaggeration: z.number().optional(),
-  /** Pós-processamento da voz: `pitch` em semitons (-2 = mais grave), `warmth` = reforço de graves em dB. */
-  fx: z.object({ pitch: z.number().default(0), warmth: z.number().default(0) }).optional(),
+  /** Pós-processamento da voz: `pitch` em semitons (-2 = mais grave), `warmth` = reforço de graves em dB, `tempo` = velocidade (1.15 = 15% mais rápida, sem mudar o tom). Com fx, o silêncio nas pontas de cada fala é cortado. */
+  fx: VoiceFx.optional(),
   rate: z.string().optional(),
   pitch: z.string().optional(),
 });
@@ -594,7 +597,7 @@ export const Audio = z
     /** Local: áudio de referência do narrador. */
     ref: z.string().optional(),
     /** Pós-processamento da voz do narrador (ver VoiceSpec.fx). */
-    fx: z.object({ pitch: z.number().default(0), warmth: z.number().default(0) }).optional(),
+    fx: VoiceFx.optional(),
     /** Local: emoção fixa do narrador (senão vem do mood). */
     exaggeration: z.number().optional(),
     /** Edge: ex. pt-BR-AntonioNeural, pt-BR-FranciscaNeural. ElevenLabs: voice id. */

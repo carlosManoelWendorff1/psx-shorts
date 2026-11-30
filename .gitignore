@@ -21,3 +21,5 @@ tools/tts-local/jobs*.json
 
 # área de trabalho dos agentes (worktrees)
 .claude/
+# voz do dono do canal: fora do git por privacidade
+vozes-proprias/
