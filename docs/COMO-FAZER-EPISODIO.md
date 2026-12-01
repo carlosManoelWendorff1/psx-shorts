@@ -41,7 +41,7 @@ npm run pacote -- arquivo-003-algum-nome       # out/<id>/: video.mp4, capa.png,
 
 ## Vozes
 
-- Narrador padrão: voz do Carlos (`vozes-proprias/narrador-carlos.wav`, fora do git) com `fx: { pitch: -1.5, warmth: 4, tempo: 1.15 }`; já vem no `npm run novo`.
+- Narrador padrão: voz sintética (`vozes-sinteticas/narrador-B-william.wav`) com `fx: { pitch: 0, warmth: 2, tempo: 1.15 }`; já vem no `npm run novo`.
 - `audio.fx.tempo` acelera a fala sem mudar o tom e o silêncio nas pontas de cada fala é cortado. A fala lenta foi a principal crítica do público.
 - Outras vozes consentidas: `vozes-proprias/narradora-esposa.wav`. Sintética: `vozes-sinteticas/narrador-B-william.wav`.
 - **Nunca** clonar vozes de pessoas reais sem autorização. Só referências sintéticas ou gravações consentidas.

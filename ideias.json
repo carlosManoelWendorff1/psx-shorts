@@ -1,5 +1,31 @@
 [
   {
+    "id": "i-canguru",
+    "titulo": "X1: homem vs canguru (estilo Rocky)",
+    "formato": "comedia",
+    "notas": "Ringue de boxe, luvas, juiz, sino, rounds. Canguru chuta com as duas pernas apoiado no rabo.",
+    "status": "episodio",
+    "criada": "2026-11-30",
+    "episodio": "comedia-x1-homem-vs-canguru"
+  },
+  {
+    "id": "i-ganso",
+    "titulo": "1 homem vs 100 gansos",
+    "formato": "comedia",
+    "notas": "Parecia fácil: tapas e chutes mandam gansos pra estratosfera, mas ele cansa e é soterrado.",
+    "status": "episodio",
+    "criada": "2026-11-30",
+    "episodio": "comedia-1-homem-vs-100-gansos"
+  },
+  {
+    "id": "i-lobo",
+    "titulo": "X1: homem pelado vs lobo",
+    "formato": "comedia",
+    "notas": "Arena fechada (coliseu), sem fuga, os dois com sangue nos olhos. Tarja de censura pixelada. O homem ganha pelo peso, mas sai mancando. (v1 ficou sem graça; repensar.)",
+    "status": "roteiro",
+    "criada": "2026-11-30"
+  },
+  {
     "id": "i-urso",
     "titulo": "100 homens vs 1 urso",
     "formato": "comedia",

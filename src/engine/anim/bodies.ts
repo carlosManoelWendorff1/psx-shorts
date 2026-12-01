@@ -321,3 +321,68 @@ export function civilianBody(m: PsxMaterials, H = 1.5): Body {
   ];
   return { parts, face: new THREE.Vector3(0, hy, faceZ), muzzle: new THREE.Vector3(0, 0, 0.3) };
 }
+
+/** Tarja de censura "de TV": mosaico de quadrados cor de pele, mais claros e mais escuros. */
+function censorTex(skin: string) {
+  return canvasTexture(8, (g, rng) => {
+    const c = new THREE.Color(skin);
+    for (let y = 0; y < 8; y += 2)
+      for (let x = 0; x < 8; x += 2) {
+        const k = (x + y) % 4 === 0 ? 0.45 + rng.next() * 0.2 : 1.05 + rng.next() * 0.35;
+        g.fillStyle = `rgb(${Math.min(255, c.r * 255 * k)},${Math.min(255, c.g * 255 * k)},${Math.min(255, c.b * 255 * k)})`;
+        g.fillRect(x, y, 2, 2);
+      }
+  });
+}
+
+export type FighterKit = 'civil' | 'pelado' | 'boxe';
+
+/**
+ * Lutador desarmado (comédia), com os traços da pessoa. Sem arma: os ossos de arma ficam vazios.
+ * - `civil`: camiseta (`shirt`), jeans, tênis, boné se `helmet`.
+ * - `pelado`: só cueca, com a tarja de censura pixelada na frente (piada; nada aparece).
+ * - `boxe`: calção com faixa, luvas grandes, sapatilha; peito de fora.
+ */
+export function fighterBody(m: PsxMaterials, tr: Traits, kit: FighterKit, shirt = '#2e5f9e'): Body {
+  const H = tr.head;
+  const skin = m.lambert({ color: tr.skin });
+  const hairMat = m.lambert({ color: tr.hair });
+  const top = kit === 'civil' ? m.lambert({ color: shirt }) : skin;
+  const legs = kit === 'civil' ? m.lambert({ map: tex.hood('#3d5578') }) : skin;
+  const shorts = kit === 'boxe' ? m.lambert({ color: shirt }) : kit === 'pelado' ? m.lambert({ color: '#f0ede4' }) : legs;
+  const shoe = kit === 'pelado' ? skin : m.lambert({ color: kit === 'boxe' ? '#e8e4da' : '#e8e4da' });
+  const hy = 0.17 * H, faceZ = 0.15 * H;
+  const glove = m.lambert({ color: shirt === '#2e5f9e' ? '#c22a22' : '#c22a22' });
+  const hand = (side: 1 | -1) => (kit === 'boxe' ? merge([box(0.2, 0.2, 0.24, 0, 0, 0.03), box(0.08, 0.12, 0.1, -0.1 * side, 0.02, 0.06)]) : handGeo(side));
+  const parts: BodyPart[] = [
+    { bone: B.uArmL, geo: box(kit === 'civil' ? 0.19 : 0.16, DIM.upper * (kit === 'civil' ? 0.6 : 1) + 0.02, 0.19, 0, -DIM.upper * (kit === 'civil' ? 0.3 : 0.5) + 0.02, 0), mat: top },
+    { bone: B.uArmR, geo: box(kit === 'civil' ? 0.19 : 0.16, DIM.upper * (kit === 'civil' ? 0.6 : 1) + 0.02, 0.19, 0, -DIM.upper * (kit === 'civil' ? 0.3 : 0.5) + 0.02, 0), mat: top },
+    { bone: B.fArmL, geo: box(0.14, DIM.fore - 0.04, 0.15, 0, -(DIM.fore - 0.04) / 2 + 0.01, 0), mat: skin },
+    { bone: B.fArmR, geo: box(0.14, DIM.fore - 0.04, 0.15, 0, -(DIM.fore - 0.04) / 2 + 0.01, 0), mat: skin },
+    { bone: B.handL, geo: hand(-1), mat: kit === 'boxe' ? glove : skin },
+    { bone: B.handR, geo: hand(1), mat: kit === 'boxe' ? glove : skin },
+    { bone: B.thighL, geo: box(0.25, DIM.thigh + 0.06, 0.29, 0, -DIM.thigh / 2 + 0.01, 0), mat: legs },
+    { bone: B.thighR, geo: box(0.25, DIM.thigh + 0.06, 0.29, 0, -DIM.thigh / 2 + 0.01, 0), mat: legs },
+    { bone: B.shinL, geo: box(0.21, DIM.shin - 0.1, 0.23, 0, -(DIM.shin - 0.1) / 2, 0), mat: legs },
+    { bone: B.shinR, geo: box(0.21, DIM.shin - 0.1, 0.23, 0, -(DIM.shin - 0.1) / 2, 0), mat: legs },
+    { bone: B.shinL, geo: box(0.25, 0.13, 0.34, 0, -DIM.shin + 0.08, 0.05), mat: shoe },
+    { bone: B.shinR, geo: box(0.25, 0.13, 0.34, 0, -DIM.shin + 0.08, 0.05), mat: shoe },
+    { bone: B.pelvis, geo: box(0.58, 0.28, 0.36, 0, -0.04, 0), mat: shorts },
+    { bone: B.torso, geo: box(0.62, 0.82, 0.38, 0, 0.42, 0), mat: top },
+    // Cabeça
+    { bone: B.head, geo: merge([box(0.34 * H, 0.32 * H, 0.32 * H, 0, hy, 0.01), box(0.09 * H, 0.12 * H, 0.1 * H, 0, hy - 0.02 * H, faceZ + 0.04 * H), box(0.2, 0.12, 0.2, 0, -0.01, 0), box(0.05 * H, 0.09 * H, 0.06 * H, -0.18 * H, hy, 0), box(0.05 * H, 0.09 * H, 0.06 * H, 0.18 * H, hy, 0)]), mat: skin },
+    { bone: B.head, geo: box(0.14 * H, 0.03 * H, 0.03, 0, hy - 0.1 * H, faceZ + 0.012), mat: m.basic({ color: '#3a1e14' }) },
+    { bone: B.head, geo: box(0.36 * H, 0.1 * H, 0.35 * H, 0, hy + 0.17 * H, -0.01), mat: hairMat },
+    ...eyeParts(m, H, hy + 0.05 * H, faceZ + 0.01, 0.08, 0.09),
+  ];
+  if (kit !== 'civil') {
+    // Peito e barriga desenhados (mamilos e umbigo) para ler como "sem camisa".
+    parts.push({ bone: B.torso, geo: merge([box(0.05, 0.05, 0.02, -0.14, 0.62, 0.195), box(0.05, 0.05, 0.02, 0.14, 0.62, 0.195), box(0.04, 0.05, 0.02, 0, 0.2, 0.195)]), mat: m.lambert({ color: '#6a3a2a' }) });
+  }
+  if (kit === 'pelado') parts.push({ bone: B.pelvis, geo: box(0.4, 0.34, 0.06, 0, -0.08, 0.2), mat: m.basic({ map: censorTex(tr.skin) }) });
+  if (kit === 'boxe') parts.push({ bone: B.pelvis, geo: merge([box(0.6, 0.08, 0.38, 0, 0.08, 0), box(0.06, 0.3, 0.38, -0.27, -0.06, 0), box(0.06, 0.3, 0.38, 0.27, -0.06, 0)]), mat: m.lambert({ color: '#f0ede4' }) });
+  if (kit === 'civil' && tr.helmet) parts.push({ bone: B.head, geo: merge([box(0.37 * H, 0.13 * H, 0.36 * H, 0, hy + 0.21 * H, -0.01), box(0.3 * H, 0.03 * H, 0.2 * H, 0, hy + 0.15 * H, 0.24 * H)]), mat: m.lambert({ color: '#c23b2e' }) });
+  if (tr.beard) parts.push({ bone: B.head, geo: box(0.34 * H, 0.18 * H, 0.1 * H, 0, hy - 0.15 * H, faceZ - 0.02 * H), mat: hairMat });
+  if (tr.mustache) parts.push({ bone: B.head, geo: box(0.3 * H, 0.05 * H, 0.06 * H, 0, hy - 0.07 * H, faceZ + 0.04 * H), mat: hairMat });
+  return { parts, face: new THREE.Vector3(0, hy, faceZ), muzzle: new THREE.Vector3(0, 0, 0.3) };
+}

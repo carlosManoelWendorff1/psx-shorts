@@ -43,8 +43,8 @@ export default defineEpisode({
   hud: { counters: ['DE PÉ {homens.alive}', 'URSO 1'], vhs: true },
   hook: { title: '100 vs 1', subtitle: 'HOMENS DESARMADOS × URSO-PARDO', duration: 3 },
   brand: { endCard: { duration: 3.5, prompt: 'E SE ELES ESTIVESSEM ARMADOS?', hint: 'COMENTA QUEM GANHA' } },
-  // Narrador padrão do canal: voz do Carlos (referência própria, fora do git), um pouco mais grave e 15% mais rápida.
-  audio: { provider: 'local', voice: 'narrador', ref: 'vozes-proprias/narrador-carlos.wav', exaggeration: 0.5, fx: { pitch: -1.5, warmth: 4, tempo: 1.15 }, pad: 0.3, ambience: 'field' },
+  // Narrador padrão do canal: voz sintética (a mesma dos Arquivos #001 e #002), 15% mais rápida.
+  audio: { provider: 'local', voice: 'narrador', ref: 'vozes-sinteticas/narrador-B-william.wav', exaggeration: 0.45, fx: { pitch: 0, warmth: 2, tempo: 1.15 }, pad: 0.3, ambience: 'field' },
   beats: [
     // 0 · gancho
     {

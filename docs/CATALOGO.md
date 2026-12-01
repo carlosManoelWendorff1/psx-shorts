@@ -5,11 +5,45 @@
 
 ## Entidades (`entities: [{ id, kind, ... }]`)
 
-### `bear`
-Urso caricato (ver engine/entities/Bear.ts): poses idle, walk, run, roar, swipe, sit.
+### `flock`
+Bando de bichos instanciado (ver engine/entities/Flock.ts): hoje, gansos. Cercam, voam longe (tapa) e soterram.
 
 | campo | tipo | o que faz |
 |---|---|---|
+| `species` | ganso |  |
+| `count` | number = 100 |  |
+| `area` | tuple | [xMin, xMax, zMin, zMax] onde começam. |
+| `scale` | number = 1 |  |
+| `seed` | number = 1 |  |
+
+### `critter`
+Bicho de duas pernas caricato (ver engine/entities/Critter.ts): ganso ou canguru.
+
+| campo | tipo | o que faz |
+|---|---|---|
+| `species` | ganso \| canguru |  |
+| `pos` | Vec3 |  |
+| `facing` | number = 0 | Para onde olha no começo (graus; 0 = +z, 90 = +x). |
+| `scale` | number = 1 |  |
+| `color` | string? | Cor do corpo (padrão da espécie). |
+| `gloves` | boolean = false | Canguru: luvas de boxe vermelhas. |
+
+### `arena`
+Lugar fechado para duelos (ver engine/entities/Arena.ts): coliseu de terra com muro e plateia, ou ringue de boxe.
+
+| campo | tipo | o que faz |
+|---|---|---|
+| `pos` | Vec3 |  |
+| `style` | coliseu \| ringue |  |
+| `size` | number = 9 | Coliseu: raio do piso. Ringue: meia largura da lona (3 = ringue de 6 m). |
+| `crowd` | number = 160 | Pessoas na plateia. |
+
+### `bear`
+Fera quadrúpede caricata (ver engine/entities/Bear.ts): urso ou lobo, com as mesmas poses.
+
+| campo | tipo | o que faz |
+|---|---|---|
+| `species` | urso \| lobo | urso (pardo, padrão) ou lobo (cinza, magro, focinho comprido, orelhas pontudas). Use `color`/`muzzle` para trocar o pelo. |
 | `pos` | Vec3 |  |
 | `facing` | number = 0 | Para onde olha no começo (graus; 0 = +z, 90 = +x). |
 | `scale` | number = 1 | Tamanho (1 = urso-pardo adulto, ~1 m no ombro). |
@@ -65,7 +99,7 @@ Urso caricato (ver engine/entities/Bear.ts): poses idle, walk, run, roar, swipe,
 | `members` | array | Posições relativas a `pos` (y = altura acima do chão). |
 | `facing` | number = Math.PI | Rotação em Y (radianos). 0 = olha para +z; π = olha para -z. |
 | `camo` | string = '#4b5320' |  |
-| `kit` | selva \| tatico | Equipamento: `selva` (camuflado, chapéu/capacete, mochila) ou `tatico` (farda preta, colete, capacete com visão noturna, fuzil com supressor e luneta). |
+| `kit` | selva \| tatico \| civil \| pelado \| boxe | Equipamento: `selva` (camuflado, chapéu/capacete, mochila), `tatico` (farda preta, colete, capacete com visão noturna, fuzil com supressor e luneta), e lutadores desarmados (comédia): `civil` (camiseta da cor `camo`), `pelado` (cueca e tarja de censura pixelada) e `boxe` (calção da cor `camo`, luvas). Lutadores usam as poses guard, jab, brawl, grapple, flex. |
 | `patch` | string? | Texto de identificação na farda (kit tático): faixa nas costas e tarja no peito. Só texto, nunca brasões oficiais. |
 | `defaultHidden` | boolean = false | Começa escondido; aparece em beats com `hidden: false`. |
 | `absolute` | boolean = false | y absoluto (pos.y + membro.y) em vez de "acima do chão": nadando (y ≈ -0.4), no alto de torre, no casco de um navio. |
@@ -85,6 +119,7 @@ Urso caricato (ver engine/entities/Bear.ts): poses idle, walk, run, roar, swipe,
 | `hidden` | boolean? | Esconde/mostra o grupo (padrão: `defaultHidden` da entidade). |
 | `advance` | Range = 0 | Metros andados para a frente durante o beat (ex.: [0, 8] = avança 8 m). |
 | `pose` | string? | Pose de todos: idle, lookAround, walk, patrol, run, crouch, aim, crouchAim, prone, proneAim, crawl, binoculars, proneBinoculars, dig, sit, signal, signalStop, signalAdvance, signalDown, reload, startled, deathBack, deathKnees, deathSide (lista em engine/anim/poses.ts). Sem isso, mantém a do beat anterior. Clipes (recarga, susto, mortes) começam quando a pose começa. |
+| `launch` | z = 3? | Arremesso (ragdoll de desenho): no começo do beat sai voando em parábola até `to` [dx, dz] (relativo, acumula como `move`), com pico `height` metros, girando `spin` voltas, em `time` segundos. Combine com `pose` ('startled' no ar) e, no beat seguinte, uma pose caída. |
 | `poses` | array? | Pose por membro (na ordem de `members`); sobrepõe `pose`. |
 | `move` | tuple? | Deslocamento do grupo [dx, dz] em metros durante o beat. Acumula entre beats. |
 | `face` | number? | Para onde olham (graus; 0 = +z, 90 = +x). Sem isso: direção do movimento, ou a anterior. |
@@ -347,6 +382,16 @@ Bote: a remo (piratas, até 10 lugares) ou inflável preto tático com motor de 
 | `pistolAim` | Pistola nas duas mãos, à altura dos olhos (fuzil nas costas). Mira com aimYaw/aimPitch. |
 | `plant` | Plantando a carga numa parede/casco à frente: agachado, as duas mãos empurram o bloco. |
 | `sabre` | Pirata atacando de sabre: ergue acima do ombro e corta na diagonal, em ciclo. Mosquete nas costas. |
+| `guard` | ---------- luta desarmada (comédia: kits civil, pelado, boxe) ---------- Guarda de boxe: punhos na altura do rosto, joelhos dobrados, gingando nos pés. |
+| `jab` | Jabs alternados (esquerda, direita), rápidos, com o tronco girando. |
+| `brawl` | Briga desajeitada: socos largos (de "moinho"), tronco jogado para a frente. |
+| `grapple` | Agarrando algo baixo (o bicho): agachado, braços à frente e para baixo, puxando. |
+| `flex` | Comemoração de vitória: bíceps duplo, peito estufado, pulinhos. |
+| `slap` | Tapão de cima para baixo: mão direita sobe atrás da cabeça e desce varrendo na frente (uma vez, ~0,5 s), e segue. |
+| `bitten` | Braço mordido: braço direito esticado à frente e baixo, sacudindo; corpo puxando para trás; mão esquerda no desespero. |
+| `kick` | Chute frontal em ciclo (~0,9 s): recolhe o joelho, estica a perna direita, volta. Braços em guarda. |
+| `tired` | Cansado: mãos nos joelhos, tronco caído, ofegando. |
+| `panic` | Fugindo/apavorado: correndo com os braços para cima, sacudindo (combine com `move`). |
 | `startled` | Susto: encolhe, vira e ergue a arma (automático quando alguém cai perto). |
 | `reload` | Recarga: arcabuz/mosquete ~6 s com vareta; fuzil troca o carregador. |
 | `deathBack` | Morte caindo de costas (tiro de frente). |
@@ -410,5 +455,5 @@ Bote: a remo (piratas, até 10 lugares) ou inflável preto tático com motor de 
 
 ## Sons
 
-- **Efeitos pontuais** (`sfx: [{ sound, at, gain }]`): `portal`, `explosion`, `horn`, `whoosh`, `impact`, `radio`, `riser`, `boom`, `cannonBoom`, `bigExplosion`, `roar`, `punch`
+- **Efeitos pontuais** (`sfx: [{ sound, at, gain }]`): `portal`, `explosion`, `horn`, `whoosh`, `impact`, `radio`, `riser`, `boom`, `cannonBoom`, `bigExplosion`, `roar`, `punch`, `bell`
 - **Foley automático** (sai sozinho das ações): `suppressed`, `step`, `runStep`, `heavyStep`, `crawl`, `brush`, `shovel`, `leaves`, `trap`, `bodyfall`, `armor`, `jingle`, `arquebus`, `ramrod`

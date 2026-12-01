@@ -272,7 +272,25 @@ export function punch(seed: number): Buf {
   return lowpass(b, 3000);
 }
 
-export const SOUNDS = { portal, explosion, horn, whoosh, impact, radio, riser, boom, cannonBoom, bigExplosion, roar, punch } as const;
+/** Sino de luta (gongo de ringue): três batidas metálicas com harmônicos inarmônicos. */
+export function bell(seed: number): Buf {
+  const rng = new Rng(seed + 5151);
+  const b = buf(2.6);
+  const parts = [[1, 1], [2.76, 0.5], [5.4, 0.25], [8.93, 0.12]];
+  const f0 = 1150 + rng.range(-20, 20);
+  for (const hitAt of [0, 0.32, 0.64]) {
+    const o = Math.floor(hitAt * SR);
+    for (let i = 0; o + i < b.length; i++) {
+      const t = i / SR;
+      let v = 0;
+      for (const [r, a] of parts) v += Math.sin(TAU * f0 * r * t) * a * Math.exp(-t * (2.2 + r * 0.6));
+      b[o + i] += v * 0.45 + (i < 200 ? (rng.next() * 2 - 1) * 0.3 * (1 - i / 200) : 0);
+    }
+  }
+  return b;
+}
+
+export const SOUNDS = { portal, explosion, horn, whoosh, impact, radio, riser, boom, cannonBoom, bigExplosion, roar, punch, bell } as const;
 
 /** Sons de foley (cues automáticas), por nome. */
 export const FOLEY_SOUNDS = {

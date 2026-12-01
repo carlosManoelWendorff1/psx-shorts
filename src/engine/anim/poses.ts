@@ -239,6 +239,23 @@ function kneel(p: Params): Params {
   return p;
 }
 
+
+/** Guarda de luta: punhos no rosto, base aberta, gingado. A arma (se houver) some. */
+function guardPose(c: AnimCtx): Params {
+  const p = base(c);
+  p.weapon = { f: 'torso', p: [0, -5, 0], r: [0, 0, 0] };
+  const b = Math.sin((c.t + c.ph) * 5);
+  p.legL = [-0.35, 0.18, 0.45];
+  p.legR = [0.2, -0.18, 0.4];
+  p.shift = [0, -0.08 + Math.abs(b) * 0.04, 0];
+  p.pelvis = [0, 0.35, 0];
+  p.torso = [0.12, -0.3, 0];
+  p.head = [0.12, 0.25, 0];
+  p.handL = at('torso', [-0.14, 1.02 + b * 0.02, 0.4], [-1, -0.6, -0.3]);
+  p.handR = at('torso', [0.2, 0.96 - b * 0.02, 0.3], [1, -0.6, -0.3]);
+  return p;
+}
+
 // ---------- clipes ----------
 
 /** Recarga do arcabuz (~6,4 s): apoia a coronha no chão, pólvora, bala, vareta (3 socadas), devolve a vareta e ergue. */
@@ -690,6 +707,122 @@ export const POSE_LIB: Record<string, PoseFn> = {
     p.head = [-0.1, lerp(-0.2, 0.2, k), 0];
     p.legL = [-0.45, 0.12, 0.25];
     p.legR = [0.3, -0.1, 0.15];
+    return p;
+  },
+  // ---------- luta desarmada (comédia: kits civil, pelado, boxe) ----------
+  /** Guarda de boxe: punhos na altura do rosto, joelhos dobrados, gingando nos pés. */
+  guard: (c) => guardPose(c),
+  /** Jabs alternados (esquerda, direita), rápidos, com o tronco girando. */
+  jab: (c) => {
+    const p = guardPose(c);
+    const u = frac((c.t + c.ph) / 0.7);
+    const side = u < 0.5 ? -1 : 1;
+    const k = Math.sin(clamp01((u % 0.5) / 0.3) * PI);
+    const ext: V3 = [0.12 * side, 0.98, lerp(0.36, 0.72, k)];
+    if (side < 0) p.handL = at('torso', ext, [-1, -0.5, -0.3]);
+    else p.handR = at('torso', ext, [1, -0.5, -0.3]);
+    p.torso[1] += -side * 0.25 * k;
+    p.torso[0] += 0.08 * k;
+    return p;
+  },
+  /** Briga desajeitada: socos largos (de "moinho"), tronco jogado para a frente. */
+  brawl: (c) => {
+    const p = guardPose(c);
+    const u = frac((c.t + c.ph) / 0.9);
+    const a = u * 2 * PI;
+    p.handR = at('torso', [0.3 + Math.cos(a) * 0.15, 0.95 + Math.sin(a) * 0.25, 0.38 + Math.max(0, Math.sin(a)) * 0.22], [1, -0.3, -0.5]);
+    p.handL = at('torso', [-0.3 - Math.cos(a + PI) * 0.15, 0.95 + Math.sin(a + PI) * 0.25, 0.38 + Math.max(0, Math.sin(a + PI)) * 0.22], [-1, -0.3, -0.5]);
+    p.torso = [0.22, Math.sin(a) * 0.3, 0];
+    p.head = [-0.1, -Math.sin(a) * 0.2, 0];
+    return p;
+  },
+  /** Agarrando algo baixo (o bicho): agachado, braços à frente e para baixo, puxando. */
+  grapple: (c) => {
+    const p = base(c);
+    p.weapon = { f: 'torso', p: [0, -5, 0], r: [0, 0, 0] };
+    const s = Math.sin((c.t + c.ph) * 9) * 0.06;
+    p.legL = [-0.75, 0.2, 1.1];
+    p.legR = [-0.45, -0.2, 0.9];
+    p.shift = [0, -0.3, 0];
+    p.torso = [0.75, s * 2, 0];
+    p.head = [-0.5, 0, 0];
+    p.handR = at('torso', [0.28, 0.55 + s, 0.62], [1, -0.4, -0.2]);
+    p.handL = at('torso', [-0.28, 0.55 - s, 0.62], [-1, -0.4, -0.2]);
+    return p;
+  },
+  /** Comemoração de vitória: bíceps duplo, peito estufado, pulinhos. */
+  flex: (c) => {
+    const p = base(c);
+    p.weapon = { f: 'torso', p: [0, -5, 0], r: [0, 0, 0] };
+    const up = Math.abs(Math.sin((c.t + c.ph) * 3)) * 0.04;
+    p.handR = at('torso', [0.48, 1.12, 0.05], [1, -1, 0.2]);
+    p.handL = at('torso', [-0.48, 1.12, 0.05], [-1, -1, 0.2]);
+    p.torso = [-0.12, 0, 0];
+    p.head = [-0.2, 0, 0];
+    p.shift = [0, up, 0];
+    p.legL = [0, 0.15, 0.05];
+    p.legR = [0, -0.15, 0.05];
+    return p;
+  },
+  /** Tapão de cima para baixo: mão direita sobe atrás da cabeça e desce varrendo na frente (uma vez, ~0,5 s), e segue. */
+  slap: (c) => {
+    const p = base(c);
+    p.weapon = { f: 'torso', p: [0, -5, 0], r: [0, 0, 0] };
+    const k = keys(c.tau, [[0, [0]], [0.35, [0]], [0.5, [1]], [0.9, [1]]])[0];
+    p.handR = at('torso', [lerp(0.42, -0.05, k), lerp(1.25, 0.45, k), lerp(-0.05, 0.5, k)], [1, -0.2, -0.6]);
+    p.handL = hangL();
+    p.torso = [lerp(-0.1, 0.4, k), lerp(0.35, -0.4, k), 0];
+    p.head = [lerp(-0.1, 0.25, k), 0, 0];
+    p.legL = [-0.3, 0.14, 0.2];
+    p.legR = [0.2, -0.1, 0.15];
+    return p;
+  },
+  /** Braço mordido: braço direito esticado à frente e baixo, sacudindo; corpo puxando para trás; mão esquerda no desespero. */
+  bitten: (c) => {
+    const p = base(c);
+    p.weapon = { f: 'torso', p: [0, -5, 0], r: [0, 0, 0] };
+    const s = Math.sin((c.t + c.ph) * 16) * 0.06;
+    p.handR = at('torso', [0.2 + s, 0.55 + s, 0.55], [1, -0.6, -0.3]);
+    p.handL = at('torso', [-0.35, 1.25 - s, 0.15], [-1, 0, -0.3]);
+    p.torso = [-0.2, 0.3, 0];
+    p.head = [-0.3, -0.2 + s, 0];
+    p.legL = [-0.45, 0.16, 0.3];
+    p.legR = [0.35, -0.12, 0.2];
+    p.shift = [0, -0.06, 0];
+    return p;
+  },
+  /** Chute frontal em ciclo (~0,9 s): recolhe o joelho, estica a perna direita, volta. Braços em guarda. */
+  kick: (c) => {
+    const p = guardPose(c);
+    const u = frac((c.t + c.ph) / 0.9);
+    const k = keys(u, [[0, [0, 0]], [0.25, [1, 0]], [0.45, [1, 1]], [0.65, [0, 0]], [1, [0, 0]]]);
+    p.legR = [lerp(0.2, -1.3, k[0]), -0.1, lerp(0.4, 1.7, k[0]) * (1 - k[1]) + 0.1 * k[1]];
+    p.torso = [lerp(0.12, -0.3, k[0]), -0.3, 0];
+    return p;
+  },
+  /** Cansado: mãos nos joelhos, tronco caído, ofegando. */
+  tired: (c) => {
+    const p = base(c);
+    p.weapon = { f: 'torso', p: [0, -5, 0], r: [0, 0, 0] };
+    const b = Math.sin((c.t + c.ph) * 5) * 0.04;
+    p.legL = [-0.35, 0.18, 0.5];
+    p.legR = [-0.3, -0.18, 0.45];
+    p.shift = [0, -0.12, 0];
+    p.torso = [0.85 + b, 0, 0];
+    p.head = [-0.6, 0, 0];
+    p.handR = at('torso', [0.25, 0.15, 0.4], [1, -0.3, -0.3]);
+    p.handL = at('torso', [-0.25, 0.15, 0.4], [-1, -0.3, -0.3]);
+    return p;
+  },
+  /** Fugindo/apavorado: correndo com os braços para cima, sacudindo (combine com `move`). */
+  panic: (c) => {
+    const p = stride(base(c), c, RUN);
+    p.weapon = { f: 'torso', p: [0, -5, 0], r: [0, 0, 0] };
+    const s = Math.sin((c.t + c.ph) * 14) * 0.12;
+    p.handR = at('torso', [0.42, 1.35 + s, 0.1], [1, 0, -0.3]);
+    p.handL = at('torso', [-0.42, 1.35 - s, 0.1], [-1, 0, -0.3]);
+    p.torso = [0.25, 0, 0];
+    p.head = [-0.2, 0, 0];
     return p;
   },
   /** Susto: encolhe, vira e ergue a arma (automático quando alguém cai perto). */

@@ -49,8 +49,8 @@ export default defineEpisode({
   title: '${id}',
   world: { ground: 'grass' },
   entities: [],
-  // Narrador padrão do canal: voz do Carlos (referência própria, fora do git), um pouco mais grave e 15% mais rápida.
-  audio: { provider: 'local', voice: 'narrador', ref: 'vozes-proprias/narrador-carlos.wav', exaggeration: 0.5, fx: { pitch: -1.5, warmth: 4, tempo: 1.15 }, pad: 0.25 },
+  // Narrador padrão do canal: voz sintética dos Arquivos #001/#002, 15% mais rápida.
+  audio: { provider: 'local', voice: 'narrador', ref: 'vozes-sinteticas/narrador-B-william.wav', exaggeration: 0.45, fx: { pitch: 0, warmth: 2, tempo: 1.15 }, pad: 0.3 },
   beats: [
     {
       duration: 4,

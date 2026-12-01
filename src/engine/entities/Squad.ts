@@ -38,6 +38,8 @@ interface BeatPlan {
   /** Quando a pose atual / anterior de cada membro começou (para clipes como recarga e mortes). */
   poseStart: number[];
   prevPoseStart: number[];
+  /** Arremesso neste beat (ver `SquadAction.launch`). */
+  launch?: { height: number; spin: number; time: number; at: number };
 }
 
 const BLEND = 0.6; // segundos de transição entre poses
@@ -58,6 +60,8 @@ export class Squad implements Entity {
   private readonly plan: BeatPlan[] = [];
   private readonly phases: number[] = [];
   private readonly tmp = new THREE.Vector3();
+  private readonly spinA = new THREE.Matrix4();
+  private readonly spinB = new THREE.Matrix4();
   private readonly pos = new THREE.Vector3();
   /** Tiro mirado: disparos de cada membro por beat ("beat#membro"), riscos das balas e poeira dos erros. */
   private readonly shots = new Map<string, ShotEvent[]>();
@@ -110,12 +114,13 @@ export class Squad implements Entity {
     let dist = 0;
     for (const b of this.ctx.tl.beats) {
       const a = SquadAction.parse(b.actions[this.id] ?? {});
-      const move = new THREE.Vector2(a.move?.[0] ?? 0, a.move?.[1] ?? 0);
+      const move = new THREE.Vector2(a.launch?.to[0] ?? a.move?.[0] ?? 0, a.launch?.to[1] ?? a.move?.[1] ?? 0);
       const prevPoses = poses, prevFaces = faces;
       // Atirando sem pose explícita: mira na variante da pose atual (em pé, agachado ou deitado).
       const aimFrom = (p: string) => (/prone|crawl/i.test(p) ? 'proneAim' : /crouch|binoculars|dig|sit/i.test(p) ? 'crouchAim' : /^death/.test(p) ? p : 'aim');
       poses = poses.map((p, i) => a.poses?.[i] ?? a.pose ?? (a.firing || a.engage ? aimFrom(p) : p));
-      const moveFace = move.lengthSq() > 0.01 ? Math.atan2(move.x, move.y) : undefined;
+      // Arremessado voa de costas: olha para trás do movimento.
+      const moveFace = move.lengthSq() > 0.01 ? Math.atan2(move.x, move.y) + (a.launch ? Math.PI : 0) : undefined;
       faces = faces.map((f, i) => {
         const deg = a.faces?.[i] ?? a.face;
         if (deg !== undefined) return (deg * Math.PI) / 180;
@@ -123,7 +128,7 @@ export class Squad implements Entity {
       });
       const prevStarts = starts;
       starts = poses.map((p, i) => (p === prevPoses[i] ? prevStarts[i] : b.start));
-      this.plan.push({ start: start.clone(), move, poses, faces, prevPoses, prevFaces, dist0: dist, poseStart: starts, prevPoseStart: prevStarts });
+      this.plan.push({ start: start.clone(), move, poses, faces, prevPoses, prevFaces, dist0: dist, poseStart: starts, prevPoseStart: prevStarts, launch: a.launch });
       start = start.clone().add(move);
       const adv = a.advance;
       dist += move.length() + (typeof adv === 'number' ? 0 : Math.abs(adv[1] - adv[0]));
@@ -134,9 +139,11 @@ export class Squad implements Entity {
     const a = SquadAction.parse(f.tl.action(this.id, f.t));
     const plan = this.plan[f.at.beat.index];
     const hidden = a.hidden ?? this.def.defaultHidden;
-    const k = easings.inOut(f.at.k);
+    const L = plan.launch;
+    const lu = L ? Math.min(1, Math.max(0, (f.at.local - L.at) / L.time)) : 0;
+    const k = L ? lu : easings.inOut(f.at.k);
     const offX = plan.start.x + plan.move.x * k, offZ = plan.start.y + plan.move.y * k;
-    const moving = plan.move.lengthSq() > 0.01;
+    const moving = !L && plan.move.lengthSq() > 0.01;
     const blend = Math.min(1, f.at.local / BLEND);
     const adv = sampleRange(a.advance, f.at.k);
 
@@ -186,7 +193,13 @@ export class Squad implements Entity {
       // Deitado: o corpo acompanha a inclinação do terreno.
       const tilt = solved.lie > 0.01 ? terrainTilt(this.ctx.heightAt, x, z, face) : ZERO2;
       this.pos.set(x, rideY ?? (this.def.absolute ? this.def.pos[1] : this.ctx.heightAt(x, z)) + rel[1], z);
+      if (L) this.pos.y += 4 * L.height * lu * (1 - lu);
       personMatrix(r.root.matrix, this.pos, face, tilt, solved.lie, r.root.scale);
+      if (L && lu > 0 && lu < 1) {
+        // Cambalhota em torno do quadril durante o voo.
+        const ang = L.spin * Math.PI * 2 * lu;
+        r.root.matrix.multiply(this.spinA.makeTranslation(0, 1, 0)).multiply(this.spinB.makeRotationX(ang)).multiply(this.spinA.makeTranslation(0, -1, 0));
+      }
       r.root.matrix.decompose(r.root.position, r.root.quaternion, r.root.scale);
       this.state[i] = { mix, ctx: actx, x, y: this.pos.y, z, face, lie: solved.lie };
       // Clarão no cano: grande sem supressor; pequeno com supressor (ainda visível à noite).

@@ -77,7 +77,7 @@ export const CamKey = z
   .refine((k) => k.pos || k.orbit || k.frame || k.over, { message: 'câmera precisa de `pos`, `orbit`, `frame` ou `over`' });
 export type CamKey = z.infer<typeof CamKey>;
 
-export const SoundName = z.enum(['portal', 'explosion', 'horn', 'whoosh', 'impact', 'radio', 'riser', 'boom', 'cannonBoom', 'bigExplosion', 'roar', 'punch']);
+export const SoundName = z.enum(['portal', 'explosion', 'horn', 'whoosh', 'impact', 'radio', 'riser', 'boom', 'cannonBoom', 'bigExplosion', 'roar', 'punch', 'bell']);
 export type SoundName = z.infer<typeof SoundName>;
 
 export const Mood = z.enum(['calm', 'tense', 'urgent', 'whisper', 'epic']);
@@ -347,8 +347,12 @@ export const SquadDef = z.object({
   /** Rotação em Y (radianos). 0 = olha para +z; π = olha para -z. */
   facing: z.number().default(Math.PI),
   camo: z.string().default('#4b5320'),
-  /** Equipamento: `selva` (camuflado, chapéu/capacete, mochila) ou `tatico` (farda preta, colete, capacete com visão noturna, fuzil com supressor e luneta). */
-  kit: z.enum(['selva', 'tatico']).default('selva'),
+  /**
+   * Equipamento: `selva` (camuflado, chapéu/capacete, mochila), `tatico` (farda preta, colete, capacete com visão noturna,
+   * fuzil com supressor e luneta), e lutadores desarmados (comédia): `civil` (camiseta da cor `camo`), `pelado` (cueca e
+   * tarja de censura pixelada) e `boxe` (calção da cor `camo`, luvas). Lutadores usam as poses guard, jab, brawl, grapple, flex.
+   */
+  kit: z.enum(['selva', 'tatico', 'civil', 'pelado', 'boxe']).default('selva'),
   /** Texto de identificação na farda (kit tático): faixa nas costas e tarja no peito. Só texto, nunca brasões oficiais. */
   patch: z.string().optional(),
   /** Começa escondido; aparece em beats com `hidden: false`. */
@@ -541,10 +545,12 @@ export const BoatDef = z.object({
 });
 export type BoatDef = z.infer<typeof BoatDef>;
 
-/** Urso caricato (ver engine/entities/Bear.ts): poses idle, walk, run, roar, swipe, sit. */
+/** Fera quadrúpede caricata (ver engine/entities/Bear.ts): urso ou lobo, com as mesmas poses. */
 export const BearDef = z.object({
   id: z.string(),
   kind: z.literal('bear'),
+  /** urso (pardo, padrão) ou lobo (cinza, magro, focinho comprido, orelhas pontudas). Use `color`/`muzzle` para trocar o pelo. */
+  species: z.enum(['urso', 'lobo']).default('urso'),
   pos: Vec3,
   /** Para onde olha no começo (graus; 0 = +z, 90 = +x). */
   facing: z.number().default(0),
@@ -557,7 +563,49 @@ export const BearDef = z.object({
 });
 export type BearDef = z.infer<typeof BearDef>;
 
-export const EntityDef = z.discriminatedUnion('kind', [BearDef, ArmyDef, SquadDef, VehicleDef, PortalDef, ImpactsDef, TacticsDef, TownDef, CircleDef, CrowdDef, ShipDef, PalisadeDef, FaunaDef, TrapsDef, CampfireDef, CampDef, FortDef, BoatDef]);
+/** Lugar fechado para duelos (ver engine/entities/Arena.ts): coliseu de terra com muro e plateia, ou ringue de boxe. */
+export const ArenaDef = z.object({
+  id: z.string(),
+  kind: z.literal('arena'),
+  pos: Vec3,
+  style: z.enum(['coliseu', 'ringue']).default('coliseu'),
+  /** Coliseu: raio do piso. Ringue: meia largura da lona (3 = ringue de 6 m). */
+  size: z.number().default(9),
+  /** Pessoas na plateia. */
+  crowd: z.number().int().default(160),
+});
+export type ArenaDef = z.infer<typeof ArenaDef>;
+
+/** Bicho de duas pernas caricato (ver engine/entities/Critter.ts): ganso ou canguru. */
+export const CritterDef = z.object({
+  id: z.string(),
+  kind: z.literal('critter'),
+  species: z.enum(['ganso', 'canguru']),
+  pos: Vec3,
+  /** Para onde olha no começo (graus; 0 = +z, 90 = +x). */
+  facing: z.number().default(0),
+  scale: z.number().default(1),
+  /** Cor do corpo (padrão da espécie). */
+  color: z.string().optional(),
+  /** Canguru: luvas de boxe vermelhas. */
+  gloves: z.boolean().default(false),
+});
+export type CritterDef = z.infer<typeof CritterDef>;
+
+/** Bando de bichos instanciado (ver engine/entities/Flock.ts): hoje, gansos. Cercam, voam longe (tapa) e soterram. */
+export const FlockDef = z.object({
+  id: z.string(),
+  kind: z.literal('flock'),
+  species: z.enum(['ganso']).default('ganso'),
+  count: z.number().int().default(100),
+  /** [xMin, xMax, zMin, zMax] onde começam. */
+  area: z.tuple([z.number(), z.number(), z.number(), z.number()]),
+  scale: z.number().default(1),
+  seed: z.number().int().default(1),
+});
+export type FlockDef = z.infer<typeof FlockDef>;
+
+export const EntityDef = z.discriminatedUnion('kind', [FlockDef, CritterDef, ArenaDef, BearDef, ArmyDef, SquadDef, VehicleDef, PortalDef, ImpactsDef, TacticsDef, TownDef, CircleDef, CrowdDef, ShipDef, PalisadeDef, FaunaDef, TrapsDef, CampfireDef, CampDef, FortDef, BoatDef]);
 export type EntityDef = z.infer<typeof EntityDef>;
 
 export const Hud = z

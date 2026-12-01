@@ -12,7 +12,7 @@
 
 - **Fase 3, estúdio v1** (`npm run studio`): episódios com capa e etapas, página do episódio (player, capa, botões do pipeline
   com log ao vivo, textos com "copiar", QA, roteiro, marcar publicado), ideias (guardar, status, virar episódio); abre no celular.
-- Narrador com a voz do Carlos (mais grave, 15% mais rápido).
+- Narrador: voz sintética 15% mais rápida (a voz do Carlos foi testada e descartada).
 
 ## Próximo
 

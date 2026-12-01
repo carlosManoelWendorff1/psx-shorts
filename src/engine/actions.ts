@@ -93,9 +93,61 @@ export const ArmyAction = z.object({
 });
 export type ArmyAction = z.infer<typeof ArmyAction>;
 
+export const ArenaAction = z.object({
+  /** Plateia agitada 0..1 (pula e mexe). */
+  cheer: z.number().default(0.3),
+  /** Ringue: luz de cima 0..1. */
+  lights: z.number().default(1),
+});
+export type ArenaAction = z.infer<typeof ArenaAction>;
+
+export const FlockAction = z.object({
+  /** Correm até [x, z] e cercam (cada um num raio próprio), olhando para lá. */
+  to: z.tuple([z.number(), z.number()]).optional(),
+  /** m/s da corrida. */
+  speed: z.number().default(4),
+  /** Parados, olhando para [x, z]. */
+  look: z.tuple([z.number(), z.number()]).optional(),
+  /** Pescoço esticado e asas abertas (ameaça). */
+  hiss: z.boolean().default(false),
+  /** Tapa/chute: o mais perto de `from` dentro de `reach` voa para o alto e não volta, `rate` por segundo. */
+  fling: z.object({ from: z.tuple([z.number(), z.number()]), rate: z.number().default(2), reach: z.number().default(3) }).optional(),
+  /** Soterrar: pulam um a um em cima do último `to`, formando um monte, `rate` por segundo. */
+  pile: z.object({ rate: z.number().default(8) }).optional(),
+  hidden: z.boolean().default(false),
+});
+export type FlockAction = z.infer<typeof FlockAction>;
+
+export const CritterAction = z.object({
+  /**
+   * Arremesso (ragdoll de desenho): no começo do beat sai voando em parábola até `to` [dx, dz] (relativo, acumula como
+   * `move`), com pico `height` metros, girando `spin` voltas, em `time` segundos. Combine com `pose` ('startled' no ar)
+   * e, no beat seguinte, uma pose caída.
+   */
+  launch: z
+    .object({ to: z.tuple([z.number(), z.number()]), height: z.number().default(3), spin: z.number().default(1.5), time: z.number().default(1.2), /** Segundos depois do começo do beat (ex.: a hora do tapa). */ at: z.number().default(0) })
+    .optional(),
+
+  /**
+   * Ganso: idle, walk, run, hiss (ameaça), peck (bicadas), fly (pulo batendo asas), down.
+   * Canguru: idle, walk, run (pulando), box (jabs), kick (chute com as duas pernas), flex, down.
+   */
+  pose: z.enum(['idle', 'walk', 'run', 'hiss', 'peck', 'fly', 'box', 'kick', 'flex', 'down']).optional(),
+  /** Deslocamento [dx, dz] em metros durante o beat. Acumula entre beats. */
+  move: z.tuple([z.number(), z.number()]).optional(),
+  /** Para onde olha (graus; 0 = +z, 90 = +x). */
+  face: z.number().optional(),
+  hidden: z.boolean().default(false),
+});
+export type CritterAction = z.infer<typeof CritterAction>;
+
 export const BearAction = z.object({
-  /** idle (respira), walk, run, roar (de pé, rugindo), swipe (patadas em ciclo), sit (sentado). Sem isso: walk/run se anda, idle parado. */
-  pose: z.enum(['idle', 'walk', 'run', 'roar', 'swipe', 'sit']).optional(),
+  /**
+   * idle (respira), walk, run, roar (de pé, rugindo), swipe (patadas em ciclo), sit (sentado), growl (abaixado, rosnando),
+   * bite (botes em ciclo, mordendo), howl (sentado, uivando), down (caído de lado, nocaute).
+   * Sem isso: walk/run se anda, idle parado.
+   */
+  pose: z.enum(['idle', 'walk', 'run', 'roar', 'swipe', 'sit', 'growl', 'bite', 'howl', 'down']).optional(),
   /** Deslocamento [dx, dz] em metros durante o beat. Acumula entre beats. */
   move: z.tuple([z.number(), z.number()]).optional(),
   /** Para onde olha (graus; 0 = +z, 90 = +x). Sem isso: direção do movimento, ou a anterior. */
@@ -127,6 +179,14 @@ export const SquadAction = z.object({
    * Sem isso, mantém a do beat anterior. Clipes (recarga, susto, mortes) começam quando a pose começa.
    */
   pose: z.string().optional(),
+  /**
+   * Arremesso (ragdoll de desenho): no começo do beat sai voando em parábola até `to` [dx, dz] (relativo, acumula como
+   * `move`), com pico `height` metros, girando `spin` voltas, em `time` segundos. Combine com `pose` ('startled' no ar)
+   * e, no beat seguinte, uma pose caída.
+   */
+  launch: z
+    .object({ to: z.tuple([z.number(), z.number()]), height: z.number().default(3), spin: z.number().default(1.5), time: z.number().default(1.2), /** Segundos depois do começo do beat (ex.: a hora do tapa). */ at: z.number().default(0) })
+    .optional(),
   /** Pose por membro (na ordem de `members`); sobrepõe `pose`. */
   poses: z.array(z.string()).optional(),
   /** Deslocamento do grupo [dx, dz] em metros durante o beat. Acumula entre beats. */

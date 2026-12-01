@@ -31,7 +31,7 @@ a cada episódio o motor ganha recursos genéricos e reutilizáveis.
 
 ## Vozes
 
-- Narrador padrão (episódios novos): TTS local (Chatterbox, `tools/tts-local`) com a voz do Carlos, `ref: 'vozes-proprias/narrador-carlos.wav'`,
-  `exaggeration: 0.5`, `fx: { pitch: -1.5, warmth: 4, tempo: 1.15 }` (um pouco mais grave, 15% mais rápido). `vozes-proprias/` fica fora do git.
-- Também disponíveis (consentidas): `vozes-proprias/narradora-esposa.wav` (esposa do Carlos). Os #001 e #002 usam a sintética `vozes-sinteticas/narrador-B-william.wav`.
+- Narrador padrão (episódios novos): TTS local (Chatterbox, `tools/tts-local`) com a voz sintética `ref: 'vozes-sinteticas/narrador-B-william.wav'`,
+  `exaggeration: 0.45`, `fx: { pitch: 0, warmth: 2, tempo: 1.15 }` (15% mais rápida). A voz do Carlos foi testada e descartada.
+- Também disponíveis (consentidas, fora do git): `vozes-proprias/narrador-carlos.wav` e `vozes-proprias/narradora-esposa.wav`.
 - **Nunca** clonar vozes de pessoas reais sem autorização. Só referências sintéticas ou gravações consentidas.

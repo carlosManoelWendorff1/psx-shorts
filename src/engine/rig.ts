@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { solveMix } from './anim/animator';
-import { soldierBody, type Body, type Kit } from './anim/bodies';
+import { fighterBody, soldierBody, type Body, type FighterKit, type Kit } from './anim/bodies';
 import { POSE_LIB, RIFLE, type AnimCtx, type WeaponSpec } from './anim/poses';
 import { B, BONE_COUNT, newSolved, type Solved } from './anim/skeleton';
 import { box, merge } from './models';
@@ -79,7 +79,8 @@ export function rigFromBody(body: Body, spec: WeaponSpec, H: number, tr: { build
   return rig;
 }
 
-export function buildSoldierRig(m: PsxMaterials, camo: string, tr: Traits, kit: Kit = 'selva', patch?: string): Rig {
+export function buildSoldierRig(m: PsxMaterials, camo: string, tr: Traits, kit: Kit | FighterKit = 'selva', patch?: string): Rig {
+  if (kit === 'civil' || kit === 'pelado' || kit === 'boxe') return rigFromBody(fighterBody(m, tr, kit, camo), RIFLE, tr.head, tr);
   return rigFromBody(soldierBody(m, camo, tr, kit, patch), RIFLE, tr.head, tr);
 }
 
